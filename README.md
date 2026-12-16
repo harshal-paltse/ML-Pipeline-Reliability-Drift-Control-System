@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./sydrel-logo.png" alt="Sydrel" width="500">
+  <img src="./sydrel-logo2.png" alt="Sydrel" width="500">
 </p>
 <h3 align="center">The Reliability Layer for AI.</h3>
 <p align="center">Open-source ML reliability infrastructure for model observability, drift detection, performance monitoring, and alerting.</p>

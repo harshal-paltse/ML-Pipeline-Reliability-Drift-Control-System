@@ -1,186 +1,91 @@
-# ML Pipeline Reliability & Drift Control System
+<p align="center">
+  <img src="./assets/sydrel-logo.png" alt="Sydrel" width="500" />
+</p>
+<h3 align="center">The Reliability Layer for AI.</h3>
+<p align="center">Open-source ML reliability infrastructure for model observability, drift detection, performance monitoring, and alerting.</p>
 
-[![CI](https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system/actions/workflows/ci.yml/badge.svg)](https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.11-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.104-green.svg)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-18-blue.svg)](https://react.dev)
-
-A production-grade ML monitoring platform that tracks model performance, detects data drift, fires intelligent alerts, and provides a real-time dashboard — all in one system.
-
----
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Quick Start](#quick-start)
-- [Docker Setup](#docker-setup)
-- [API Reference](#api-reference)
-- [Environment Variables](#environment-variables)
-- [Contributing](#contributing)
-- [License](#license)
-
----
+<p align="center">
+  <a href="https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system/actions/workflows/ci.yml"><img src="https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0D7377" alt="MIT" /></a>
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/React-18-20232A?logo=react" alt="React" />
+</p>
+<p align="center"><a href="#quick-start">Quick Start</a> · <a href="#features">Features</a> · <a href="#architecture">Architecture</a> · <a href="#api-reference">API</a> · <a href="#roadmap">Roadmap</a> · <a href="#contributing">Contributing</a></p>
 
 ## Overview
 
-As ML models age in production, their predictions degrade silently. This system gives you **full visibility** into:
-
-- **Data drift** — when your incoming data no longer matches training distribution
-- **Model confidence** — early warning before accuracy tanks
-- **Performance metrics** — accuracy, F1, precision, recall tracked over time
-- **Health scores** — composite 0–100 score per model with root-cause breakdown
-- **Automated alerts** — email + Slack notifications with configurable thresholds
-
----
+Machine learning models can fail silently. Sydrel helps engineering teams identify changes in input distributions, prediction confidence and model performance through a unified, self-hostable monitoring platform.
 
 ## Features
 
-| Feature | Description |
+| Capability | Description |
 |---|---|
-| 📊 **Real-time Dashboard** | Live metrics, charts, and KPIs via React + Recharts |
-| 🔍 **Drift Detection** | Evidently AI-powered statistical drift analysis |
-| 🧠 **Prediction API** | Single, batch, and manual prediction endpoints |
-| 🚨 **Alert System** | Severity-based alerts (info → warning → critical) |
-| 🏥 **Health Monitor** | Composite health score with issue diagnosis |
-| 📁 **Model Upload** | Upload `.pkl`/`.joblib` models and datasets via UI |
-| 🔐 **Authentication** | JWT Bearer tokens + API Key support |
-| 🐳 **Docker Ready** | Full docker-compose with Postgres, Redis, Kafka |
-| ⚙️ **CI/CD** | GitHub Actions for lint, test, and security audit |
-
----
+| Drift detection | Statistical analysis with Evidently AI |
+| Performance monitoring | Accuracy, precision, recall and F1 when ground truth is available |
+| Confidence monitoring | Early warning signals from prediction confidence |
+| Model health | Composite 0–100 score and issue diagnosis |
+| Prediction API | Single, batch and manual predictions |
+| Alerting | Severity-based alerts and Slack/email notifications |
+| Model management | Upload trusted `.pkl` and `.joblib` artifacts and datasets |
+| Dashboard | React and Recharts monitoring interface |
+| Authentication | JWT and API key support |
+| Deployment | Docker Compose with PostgreSQL, Redis and Kafka |
+| CI | GitHub Actions lint, test and security audit configuration |
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        React Frontend                        │
-│         Dashboard · Alerts · Metrics · Predictions          │
-└────────────────────────┬────────────────────────────────────┘
-                         │  REST API (HTTP)
-┌────────────────────────▼────────────────────────────────────┐
-│                    FastAPI Backend                           │
-│  /predictions  /monitoring  /alerts  /health  /models       │
-├──────────────┬──────────────┬──────────────────────────────┤
-│  Model       │  Drift       │  Health          Alert       │
-│  Service     │  Detector    │  Monitor         Manager     │
-│  (joblib)    │  (Evidently) │  (scoring)       (email/     │
-│              │              │                  Slack)      │
-└──────────────┴──────┬───────┴──────────────────────────────┘
-                      │
-        ┌─────────────┼─────────────┐
-        ▼             ▼             ▼
-   PostgreSQL       Redis         Kafka
-   (SQLAlchemy)   (caching)   (streaming)
+```mermaid
+flowchart TB
+    UI[React Dashboard] --> API[FastAPI REST API]
+    API --> MS[Model Service]
+    API --> DD[Drift Detector]
+    API --> PM[Performance Monitor]
+    DD --> HM[Health Monitor]
+    PM --> HM
+    HM --> AM[Alert Manager]
+    AM --> N[Slack / Email]
+    MS --> DB[(PostgreSQL)]
+    PM --> DB
+    API -.-> R[(Redis)]
+    API -.-> K[Kafka]
+    DD --> P[Parquet Datasets]
 ```
 
----
-
-## Project Structure
-
-```
-ML Monitoring System/
-├── .github/
-│   └── workflows/
-│       └── ci.yml               # GitHub Actions CI pipeline
-├── backend/
-│   ├── api/                     # FastAPI route handlers
-│   │   ├── alerts.py            # Alert CRUD endpoints
-│   │   ├── data.py              # Inference log endpoints
-│   │   ├── health.py            # Health score endpoints
-│   │   ├── models.py            # Model management endpoints
-│   │   ├── monitoring.py        # Drift & performance endpoints
-│   │   ├── predictions.py       # Predict / batch / manual
-│   │   ├── routes.py            # Router aggregation
-│   │   └── uploads.py           # File upload endpoints
-│   ├── alerts/
-│   │   └── alert_manager.py     # Email + Slack alert dispatch
-│   ├── database/
-│   │   ├── connection.py        # SQLAlchemy engine & session
-│   │   └── models.py            # ORM table definitions
-│   ├── models/                  # Saved ML model artifacts
-│   │   ├── credit_model.pkl
-│   │   └── scaler.pkl
-│   ├── monitoring/
-│   │   ├── drift_detector.py    # Evidently drift analysis
-│   │   └── performance_monitor.py # Accuracy / F1 / recall
-│   ├── services/
-│   │   ├── health_monitor.py    # Composite health scoring
-│   │   ├── model_service.py     # Model load + predict
-│   │   └── scheduler.py        # Background job scheduler
-│   ├── auth.py                  # JWT + API key auth
-│   ├── main.py                  # FastAPI app entry point
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── public/
-│   │   └── index.html
-│   └── src/
-│       ├── config/
-│       │   └── api.js           # Centralized API endpoints
-│       ├── context/
-│       │   └── ThemeContext.js  # Light/dark theme provider
-│       ├── pages/
-│       │   ├── Dashboard.js     # Main overview page
-│       │   ├── Alerts.js        # Alert management
-│       │   ├── Metrics.js       # Performance charts
-│       │   ├── Prediction.js    # Make predictions
-│       │   └── Settings.js      # Configuration
-│       ├── App.js
-│       └── index.css
-├── docker/
-│   └── docker-compose.yml       # Full stack orchestration
-├── data/
-│   ├── training/                # Reference datasets (.parquet)
-│   └── inference/               # Live inference data
-├── config/
-│   └── settings.env
-├── .env.example                 # Environment variable template
-├── .gitignore
-├── CONTRIBUTING.md
-├── LICENSE
-└── README.md
-```
-
----
+Redis and Kafka integration coverage remains subject to validation. Drift and confidence changes do not establish accuracy degradation without ground-truth evaluation.
 
 ## Quick Start
 
-### Prerequisites
-
-- Python 3.11+
-- Node.js 18+
-- Git
-
-### 1. Clone
+Requires Python 3.11+, Node.js 18+, and Git.
 
 ```bash
 git clone https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system.git
 cd ML-pipeline-Reliability-drift-control-system
 ```
 
-### 2. Backend
+### Backend
 
 ```bash
 cd backend
 python -m venv venv
+```
 
-# Windows
-venv\Scripts\activate
-# macOS/Linux
-source venv/bin/activate
+Activate on Linux/macOS with `source venv/bin/activate`, or Windows PowerShell with `.\venv\Scripts\Activate.ps1`.
 
+```bash
 pip install -r requirements.txt
-cp ../.env.example .env          # edit with your values
+cp ../.env.example .env
+```
+
+On PowerShell use `Copy-Item ../.env.example .env`. Configure a secure `SECRET_KEY` and other required variables.
+
+```bash
 uvicorn main:app --reload --port 8001
 ```
 
-API docs available at: `http://localhost:8001/docs`
+### Frontend
 
-### 3. Frontend
+From the repository root in a separate terminal:
 
 ```bash
 cd frontend
@@ -188,102 +93,121 @@ npm install
 npm start
 ```
 
-Dashboard available at: `http://localhost:3000`
-
----
-
 ## Docker Setup
 
+From the repository root, copy `.env.example` to `.env` and configure it before starting.
+
 ```bash
-# Copy and configure environment
-cp .env.example .env
-
-# Start all services (backend, frontend, postgres, redis, kafka)
 docker compose -f docker/docker-compose.yml up --build
-
-# Stop all services
-docker compose -f docker/docker-compose.yml down
 ```
 
-Services:
+Stop services with `docker compose -f docker/docker-compose.yml down`.
 
-| Service | URL |
+| Service | Address |
 |---|---|
-| Frontend | http://localhost:3000 |
-| Backend API | http://localhost:8001 |
-| API Docs (Swagger) | http://localhost:8001/docs |
+| Dashboard | http://localhost:3000 |
+| API | http://localhost:8001 |
+| Swagger | http://localhost:8001/docs |
 | PostgreSQL | localhost:5432 |
 | Redis | localhost:6379 |
 | Kafka | localhost:9092 |
 
----
+## Usage
+
+Upload a trusted model and reference dataset, generate predictions, collect inference records, run monitoring checks and review health scores and alerts.
 
 ## API Reference
 
-Full interactive docs: `http://localhost:8001/docs`
-
-### Predictions
+Interactive documentation: http://localhost:8001/docs
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/v1/predictions/predict` | Single prediction |
-| `POST` | `/api/v1/predictions/batch` | Batch prediction from dataset |
-| `POST` | `/api/v1/predictions/manual` | Manual feature input prediction |
+| POST | `/api/v1/predictions/predict` | Single prediction |
+| POST | `/api/v1/predictions/batch` | Batch prediction |
+| POST | `/api/v1/predictions/manual` | Manual prediction |
+| GET | `/api/v1/monitoring/drift` | Drift metrics |
+| GET | `/api/v1/monitoring/performance/{model_id}` | Performance metrics |
+| GET | `/api/v1/monitoring/check` | Monitoring check |
+| GET | `/api/v1/health/score` | Health score |
+| GET | `/api/v1/health/status` | System status |
+| GET | `/api/v1/alerts/` | List alerts |
+| POST | `/api/v1/alerts/{id}/resolve` | Resolve alert |
+| GET | `/api/v1/alerts/summary` | Alert summary |
 
-### Monitoring
+## Project Structure
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/monitoring/drift` | Current drift metrics |
-| `GET` | `/api/v1/monitoring/performance/{model_id}` | Model performance metrics |
-| `GET` | `/api/v1/monitoring/check` | Run full monitoring check |
-
-### Health
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/health/score` | Model health score (0–100) |
-| `GET` | `/api/v1/health/status` | System health status |
-
-### Alerts
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/alerts/` | List all alerts |
-| `POST` | `/api/v1/alerts/{id}/resolve` | Resolve an alert |
-| `GET` | `/api/v1/alerts/summary` | Alert summary stats |
-
----
+```text
+.
+├── .github/workflows/ci.yml
+├── assets/sydrel-logo.png
+├── backend/
+│   ├── api/
+│   ├── alerts/
+│   ├── database/
+│   ├── models/
+│   ├── monitoring/
+│   ├── services/
+│   ├── auth.py
+│   ├── main.py
+│   ├── Dockerfile
+│   └── requirements.txt
+├── frontend/
+│   ├── public/
+│   └── src/
+├── docker/docker-compose.yml
+├── data/
+│   ├── training/
+│   └── inference/
+├── config/settings.env
+├── .env.example
+├── CONTRIBUTING.md
+├── LICENSE
+└── README.md
+```
 
 ## Environment Variables
 
-See [`.env.example`](./.env.example) for the full list. Key variables:
+See [`.env.example`](.env.example).
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///./ml_monitoring.db` | DB connection string |
-| `SECRET_KEY` | *(required)* | JWT signing secret — **change in production** |
-| `REACT_APP_API_URL` | `http://localhost:8001` | Backend URL for frontend |
-| `SLACK_WEBHOOK_URL` | *(optional)* | Slack alert webhook |
-| `REDIS_URL` | `redis://localhost:6379/0` | Redis connection |
+| `DATABASE_URL` | `sqlite:///./ml_monitoring.db` | Database URL |
+| `SECRET_KEY` | Required | JWT signing secret |
+| `REACT_APP_API_URL` | `http://localhost:8001` | Backend URL |
+| `SLACK_WEBHOOK_URL` | Optional | Slack webhook |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis URL |
 
----
+## Roadmap
+
+- [ ] Python SDK and CLI
+- [ ] External inference ingestion and framework-independent integrations
+- [ ] Feature schema validation and failure detection
+- [ ] Ground-truth feedback ingestion and advanced root-cause analysis
+- [ ] Prometheus, Grafana, OpenTelemetry and MLflow integrations
+- [ ] CI/CD quality gates and rollback integrations
+- [ ] Multi-project workspaces and managed cloud deployment
+
+## Project Status
+
+Sydrel is an early-stage open-source project. Security hardening, scalability, testing and production readiness remain ongoing priorities. Roadmap items are proposed capabilities, not released features.
+
+## Security
+
+Use strong secrets, HTTPS, restricted infrastructure access and trusted model artifacts. Never commit credentials. Pickle and Joblib files can execute arbitrary code during deserialization; never load untrusted artifacts. Report vulnerabilities privately to the maintainer.
 
 ## Contributing
 
-Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), fork the repository, create a feature branch, run relevant tests, and submit a pull request using conventional commits.
 
-1. Fork the repo
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Commit with conventional commits: `feat: add your feature`
-4. Push and open a PR
-
----
+- [Issues](https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system/issues)
+- [Pull requests](https://github.com/harshal-paltse/ML-pipeline-Reliability-drift-control-system/pulls)
 
 ## License
 
-This project is licensed under the [MIT License](./LICENSE).
+[MIT License](LICENSE).
 
----
+## Maintainer
 
-<p align="center">Built with ❤️ by <a href="https://github.com/harshal-paltse">Harshal Paltse</a></p>
+[Harshal Paltse](https://github.com/harshal-paltse) and open-source contributors.
+
+<p align="center"><strong>Reliability is not optional.</strong></p>

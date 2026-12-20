@@ -1,7 +1,7 @@
 # Sydrel Engineering Instructions (`AGENTS.md`)
 
-> **Sydrel** — *The Reliability Layer for AI*  
-> Repository: `https://github.com/harshal-paltse/sydrel`  
+> **Sydrel** — *The Reliability Layer for AI*
+> Repository: `https://github.com/harshal-paltse/sydrel`
 > Active Development Branch: `feat/sydrel-core-engine` | License: MIT
 
 This document defines the permanent engineering, architectural, security, Git, and workflow rules for all contributors and AI coding agents operating in this repository.

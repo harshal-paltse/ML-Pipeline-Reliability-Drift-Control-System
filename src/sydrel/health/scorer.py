@@ -62,7 +62,7 @@ def evaluate_health(
     y_pred: Sequence | None = None,
     y_true: Sequence | None = None,
     confidences: Sequence[float] | None = None,
-    y_prob: Sequence[float] | None = None,
+    y_prob: Sequence[float | None] | None = None,
     current_importances: dict[str, float] | None = None,
     drift_config: DriftConfig | None = None,
     quality_config: QualityConfig | None = None,

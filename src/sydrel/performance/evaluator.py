@@ -118,7 +118,7 @@ def evaluate_performance(
     y_pred: Sequence | None = None,
     y_true: Sequence | None = None,
     confidences: Sequence[float] | None = None,
-    y_prob: Sequence[float] | None = None,
+    y_prob: Sequence[float | None] | None = None,
     task_type: TaskType = TaskType.CLASSIFICATION,
     baseline_metrics: dict[str, float] | None = None,
     baseline_importances: dict[str, float] | None = None,
@@ -174,7 +174,7 @@ def evaluate_performance(
                 prob_pairs = [
                     (float(pr), a)
                     for pr, a in zip(y_prob, y_true, strict=True)
-                    if _is_valid_value(pr) and _is_valid_value(a)
+                    if pr is not None and _is_valid_value(pr) and _is_valid_value(a)
                 ]
                 if prob_pairs:
                     probs_arr = np.asarray([pr for pr, _ in prob_pairs], dtype=float)

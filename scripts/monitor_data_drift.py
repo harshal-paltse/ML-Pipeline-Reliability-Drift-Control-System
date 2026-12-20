@@ -1,76 +1,67 @@
 #!/usr/bin/env python3
 """
-Data Drift Monitoring Script
-
-This script runs periodic checks for data drift and feature failures.
-It should be scheduled to run regularly (e.g., via cron or Airflow).
+Data Drift Monitoring Script — delegates drift detection and alert dispatch to Sydrel core.
 """
+from __future__ import annotations
 
-import sys
-import os
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from backend.monitoring.drift_detector import detect_data_drift
-from backend.alerts.alert_manager import alert_manager
-from backend.database.connection import SessionLocal
-from backend.database.models import Alert
-import logging
 import json
-from datetime import datetime
+import logging
+import os
+import sys
+from pathlib import Path
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('logs/drift_monitor.log'),
-        logging.StreamHandler()
-    ]
-)
+_ROOT = Path(__file__).resolve().parent.parent
+_SRC = _ROOT / "src"
+for p in (str(_SRC), str(_ROOT)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-def main():
-    logging.info("Starting data drift monitoring check")
+from sydrel.adapters.alerts import AlertDispatcher  # noqa: E402
+from sydrel.adapters.io import load_dataframe  # noqa: E402
+from sydrel.drift import detect_drift  # noqa: E402
+
+logger = logging.getLogger("sydrel.scripts.drift")
+
+
+def main() -> int:
+    log_dir = _ROOT / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=[logging.FileHandler(log_dir / "drift_monitor.log"), logging.StreamHandler()],
+    )
+
+    ref_path = os.getenv("REFERENCE_DATA_PATH", "data/training/reference.parquet")
+    cur_path = os.getenv("INFERENCE_DATA_PATH", "data/inference/current.parquet")
+    dispatcher = AlertDispatcher()
 
     try:
-        # Detect data drift
-        drift_results = detect_data_drift()
-
-        if drift_results.get('drift_detected'):
-            logging.warning("Data drift detected!")
-
-            # Create alert in database
-            db = SessionLocal()
-            alert = Alert(
-                type="drift",
+        ref_df = load_dataframe(ref_path)
+        cur_df = load_dataframe(cur_path)
+        report = detect_drift(cur_df, ref_df)
+        if report.drifted_features:
+            logger.warning("Data drift detected on features: %s", report.drifted_features)
+            dispatcher.dispatch(
+                alert_type="drift",
                 severity="high",
-                message="Data drift detected in production data",
-                details=drift_results
+                message=f"Data drift detected on {len(report.drifted_features)} feature(s).",
+                details=report.model_dump(mode="json"),
             )
-            db.add(alert)
-            db.commit()
-            db.close()
-
-            # Send notifications
-            alert_manager.handle_alert(
-                "drift",
-                "high",
-                drift_results
-            )
-
         else:
-            logging.info("No data drift detected")
-
-        # Log results
-        logging.info(f"Drift check completed. Results: {json.dumps(drift_results, indent=2)}")
-
-    except Exception as e:
-        logging.error(f"Error during drift monitoring: {str(e)}")
-        # Send critical alert for monitoring failure
-        alert_manager.handle_alert(
-            "monitoring_failure",
-            "critical",
-            {"error": str(e), "component": "drift_monitor"}
+            logger.info("No data drift detected.")
+        logger.info("Drift check completed: %s", json.dumps(report.model_dump(mode="json"), indent=2))
+        return 0
+    except Exception as exc:
+        logger.error("Error during drift monitoring: %s", exc)
+        dispatcher.dispatch(
+            alert_type="monitoring_failure",
+            severity="critical",
+            message="Drift monitoring script failed.",
+            details={"error": str(exc), "component": "drift_monitor"},
         )
+        return 1
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,115 +1,67 @@
 #!/usr/bin/env python3
 """
-Model Health Monitoring Script
-
-Monitors model performance, confidence decay, and feature importance changes.
+Model Health Monitoring Script — delegates performance evaluation and alerts to Sydrel core.
 """
+from __future__ import annotations
 
-import sys
-import os
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from backend.monitoring.performance_monitor import monitor_model_performance
-from backend.alerts.alert_manager import alert_manager
-from backend.database.connection import SessionLocal
-from backend.database.models import Alert, Model
-import logging
 import json
-from datetime import datetime
+import logging
+import os
+import sys
+from pathlib import Path
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('logs/model_health_monitor.log'),
-        logging.StreamHandler()
-    ]
-)
+_ROOT = Path(__file__).resolve().parent.parent
+_SRC = _ROOT / "src"
+for p in (str(_SRC), str(_ROOT)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-def main():
-    logging.info("Starting model health monitoring check")
+from sydrel.adapters.alerts import AlertDispatcher  # noqa: E402
+from sydrel.adapters.io import load_dataframe  # noqa: E402
+from sydrel.performance import evaluate_performance  # noqa: E402
+
+logger = logging.getLogger("sydrel.scripts.health")
+
+
+def main() -> int:
+    log_dir = _ROOT / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=[logging.FileHandler(log_dir / "model_health_monitor.log"), logging.StreamHandler()],
+    )
+
+    cur_path = os.getenv("INFERENCE_DATA_PATH", "data/inference/current.parquet")
+    dispatcher = AlertDispatcher()
 
     try:
-        db = SessionLocal()
+        df = load_dataframe(cur_path)
+        y_pred = df["prediction"].tolist() if "prediction" in df.columns else None
+        y_true = df["target"].tolist() if "target" in df.columns else None
+        confs = df["confidence"].tolist() if "confidence" in df.columns else None
 
-        # Get active model
-        active_model = db.query(Model).filter(Model.is_active == 1).first()
-        if not active_model:
-            logging.warning("No active model found")
-            return
-
-        logging.info(f"Monitoring model: {active_model.name} v{active_model.version}")
-
-        # Monitor performance
-        performance_metrics = monitor_model_performance(active_model.id, db)
-
-        if "error" in performance_metrics:
-            logging.error(f"Failed to monitor performance: {performance_metrics['error']}")
-            return
-
-        # Check for performance degradation
-        accuracy = performance_metrics.get('accuracy', 1.0)
-        baseline_accuracy = active_model.metrics.get('accuracy', 0.9)  # From deployment
-
-        degradation_threshold = 0.05  # 5% degradation
-        if accuracy < baseline_accuracy - degradation_threshold:
-            logging.warning(f"Performance degradation detected: {accuracy:.3f} vs baseline {baseline_accuracy:.3f}")
-
-            alert = Alert(
-                type="performance",
-                severity="high",
-                message=f"Model performance degraded by {(baseline_accuracy - accuracy)*100:.1f}%",
-                details={
-                    "current_accuracy": accuracy,
-                    "baseline_accuracy": baseline_accuracy,
-                    "degradation": baseline_accuracy - accuracy,
-                    "model_id": active_model.id
-                }
-            )
-            db.add(alert)
-            db.commit()
-
-            alert_manager.handle_alert(
-                "performance",
-                "high",
-                {
-                    "model_name": active_model.name,
-                    "current_accuracy": accuracy,
-                    "baseline_accuracy": baseline_accuracy
-                }
-            )
-
-        # Check confidence decay
-        avg_confidence = performance_metrics.get('avg_confidence', 1.0)
-        low_confidence_ratio = performance_metrics.get('low_confidence_ratio', 0.0)
-
-        if low_confidence_ratio > 0.3:  # 30% of predictions have low confidence
-            logging.warning(f"High ratio of low confidence predictions: {low_confidence_ratio:.2%}")
-
-            alert = Alert(
-                type="confidence_decay",
+        report = evaluate_performance(y_pred=y_pred, y_true=y_true, confidences=confs)
+        low_ratio = report.confidence_metrics.get("low_confidence_ratio", 0.0)
+        if low_ratio > 0.3:
+            dispatcher.dispatch(
+                alert_type="confidence_decay",
                 severity="medium",
-                message=f"High ratio of low confidence predictions: {low_confidence_ratio:.1%}",
-                details={
-                    "avg_confidence": avg_confidence,
-                    "low_confidence_ratio": low_confidence_ratio,
-                    "model_id": active_model.id
-                }
+                message=f"High ratio of low confidence predictions: {low_ratio:.1%}",
+                details=report.model_dump(mode="json"),
             )
-            db.add(alert)
-            db.commit()
-
-        logging.info(f"Model health check completed. Metrics: {json.dumps(performance_metrics, indent=2)}")
-
-        db.close()
-
-    except Exception as e:
-        logging.error(f"Error during model health monitoring: {str(e)}")
-        alert_manager.handle_alert(
-            "monitoring_failure",
-            "critical",
-            {"error": str(e), "component": "model_health_monitor"}
+        logger.info("Model health check completed: %s", json.dumps(report.model_dump(mode="json"), indent=2))
+        return 0
+    except Exception as exc:
+        logger.error("Error during model health monitoring: %s", exc)
+        dispatcher.dispatch(
+            alert_type="monitoring_failure",
+            severity="critical",
+            message="Model health monitoring script failed.",
+            details={"error": str(exc), "component": "model_health_monitor"},
         )
+        return 1
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

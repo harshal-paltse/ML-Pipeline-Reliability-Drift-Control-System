@@ -30,7 +30,11 @@ ENV/
 *.sqlite
 *.sqlite3
 
-# ── ML Artifacts (generated, not committed) ──────────────────────────────────
+# ── ML Artifacts & Local State (generated, not committed) ──────────────────────
+*.pkl
+*.joblib
+.sydrel/
+sydrel.db
 backend/saved_models/
 backend/uploaded_models/
 backend/parquet_data/

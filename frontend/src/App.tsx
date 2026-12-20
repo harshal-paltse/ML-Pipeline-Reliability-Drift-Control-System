@@ -1,154 +1,244 @@
-import { Routes, Route, Link, useLocation, Navigate } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import sydrelLogo from './assets/sydrel-logo.png'
 import { AuthProvider, useAuth } from './hooks/useAuth'
-import PredictionPage      from './pages/PredictionPage'
-import DashboardPage       from './pages/DashboardPage'
-import LoginPage           from './pages/LoginPage'
-import ApiKeysPage         from './pages/ApiKeysPage'
-import ModelUploadPage     from './pages/ModelUploadPage'
-import AnalyticsPage       from './pages/AnalyticsPage'
-import BatchPredictPage    from './pages/BatchPredictPage'
-import ModelComparePage    from './pages/ModelComparePage'
-import ProfilePage         from './pages/ProfilePage'
+import AnalyticsPage from './pages/AnalyticsPage'
+import ApiKeysPage from './pages/ApiKeysPage'
+import BatchPredictPage from './pages/BatchPredictPage'
+import DashboardPage from './pages/DashboardPage'
+import LoginPage from './pages/LoginPage'
+import ModelComparePage from './pages/ModelComparePage'
+import ModelUploadPage from './pages/ModelUploadPage'
 import PipelineAnalysisPage from './pages/PipelineAnalysisPage'
+import PredictionPage from './pages/PredictionPage'
+import ProfilePage from './pages/ProfilePage'
 
-function ProtectedRoute({ children, adminOnly = false }: {
-  children: React.ReactNode; adminOnly?: boolean
-}) {
-  const { isAuthenticated, user } = useAuth()
-  if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (adminOnly && user?.role !== 'admin') return <Navigate to="/" replace />
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, loading } = useAuth()
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+        Verifying session...
+      </div>
+    )
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />
+  }
   return <>{children}</>
 }
 
 const NAV_LINKS = [
-  { to: '/',          label: 'Predict',    icon: '◎', group: 'main' },
-  { to: '/batch',     label: 'Batch',      icon: '⊞', group: 'main' },
-  { to: '/pipeline',  label: 'Analyzer',   icon: '⚙', group: 'main', highlight: true },
-  { to: '/compare',   label: 'Compare',    icon: '⇄', group: 'main' },
-  { to: '/dashboard', label: 'Dashboard',  icon: '▦', group: 'admin' },
-  { to: '/analytics', label: 'Analytics',  icon: '↗', group: 'admin' },
-  { to: '/models',    label: 'Models',     icon: '⬆', group: 'admin' },
-  { to: '/api-keys',  label: 'API Keys',   icon: '⚿', group: 'admin' },
+  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/models', label: 'Models & Reference' },
+  { to: '/ingest', label: 'Telemetry Ingest' },
+  { to: '/diagnosis', label: 'Diagnosis & Gate' },
+  { to: '/api-keys', label: 'API Keys' },
 ]
 
-function NavLink({ l, active }: { l: typeof NAV_LINKS[0]; active: boolean }) {
-  return (
-    <Link to={l.to}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-        active
-          ? 'bg-accent text-white'
-          : l.highlight
-            ? 'text-accent border border-accent/30 hover:bg-blue-50'
-            : 'text-subtext hover:text-text hover:bg-surface'
-      }`}>
-      <span className="text-xs">{l.icon}</span>
-      {l.label}
-    </Link>
-  )
-}
+function Layout({ children }: { children: React.ReactNode }) {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
 
-function Layout() {
-  const loc = useLocation()
-  const { isAuthenticated, user, logout } = useAuth()
+  const handleLogout = () => {
+    logout()
+    navigate('/login')
+  }
 
   return (
-    <div className="min-h-screen bg-surface">
-      {/* Top nav */}
-      <nav className="bg-white border-b border-border sticky top-0 z-50 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 flex items-center justify-between h-14">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      <nav className="sticky top-0 z-50 bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-6 overflow-x-auto">
+          <NavLink to="/dashboard" className="flex items-center gap-2.5 shrink-0">
+            <img
+              src={sydrelLogo}
+              alt="Sydrel"
+              className="h-8 w-auto object-contain"
+            />
+            <span className="font-bold text-slate-900 tracking-tight hidden sm:inline">
+              Sydrel
+            </span>
+          </NavLink>
 
-          {/* Brand */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 bg-accent rounded-lg flex items-center justify-center shadow-sm">
-              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5}
-                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-              </svg>
-            </div>
-            <span className="font-bold text-text text-sm">ML Drift Control</span>
-            <span className="badge-blue text-xs hidden md:inline">v3.0</span>
-          </div>
-
-          {/* Nav links — desktop */}
-          {isAuthenticated && (
-            <div className="hidden lg:flex items-center gap-1">
-              {/* Divider between groups */}
-              {NAV_LINKS.map((l, i) => (
-                <span key={l.to}>
-                  {i === 4 && (
-                    <span className="w-px h-5 bg-border mx-1 inline-block" />
-                  )}
-                  <NavLink l={l} active={loc.pathname === l.to} />
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* User menu */}
-          <div className="flex items-center gap-3">
-            {isAuthenticated ? (
-              <>
-                <Link to="/profile" className="hidden md:flex items-center gap-2 hover:opacity-80 transition-opacity">
-                  <div className="w-7 h-7 bg-accent/10 rounded-full flex items-center justify-center">
-                    <span className="text-xs font-bold text-accent uppercase">{user?.username[0]}</span>
-                  </div>
-                  <div className="text-xs hidden lg:block">
-                    <p className="font-semibold text-text leading-tight">{user?.username}</p>
-                    <p className="text-subtext capitalize leading-tight">{user?.role}</p>
-                  </div>
-                </Link>
-                <button onClick={logout}
-                  className="text-xs text-subtext border border-border rounded-lg px-3 py-1.5 hover:text-danger hover:border-danger/30 transition-colors">
-                  Sign Out
-                </button>
-              </>
-            ) : (
-              <Link to="/login" className="btn-primary px-4 py-1.5 text-sm">Sign In</Link>
-            )}
+          <div className="flex items-center gap-1">
+            {NAV_LINKS.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                className={({ isActive }) =>
+                  `px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`
+                }
+              >
+                {link.label}
+              </NavLink>
+            ))}
           </div>
         </div>
 
-        {/* Mobile nav */}
-        {isAuthenticated && (
-          <div className="lg:hidden flex overflow-x-auto gap-1 px-4 pb-2 scrollbar-hide">
-            {NAV_LINKS.map(l => (
-              <Link key={l.to} to={l.to}
-                className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  loc.pathname === l.to
-                    ? 'bg-accent text-white'
-                    : 'text-subtext hover:text-text bg-surface'
-                }`}>
-                {l.label}
-              </Link>
-            ))}
-          </div>
-        )}
+        <div className="flex items-center gap-3 shrink-0">
+          {user && (
+            <NavLink
+              to="/profile"
+              className={({ isActive }) =>
+                `flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm transition-colors ${
+                  isActive ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-100'
+                }`
+              }
+            >
+              <span className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-bold">
+                {user.username[0]?.toUpperCase()}
+              </span>
+              <span className="hidden md:inline font-medium text-slate-800">{user.username}</span>
+              <span className="hidden lg:inline text-[11px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                {user.role}
+              </span>
+            </NavLink>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-3 py-1.5 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-100"
+          >
+            Sign Out
+          </button>
+        </div>
       </nav>
 
-      {/* Page content */}
-      <main>
-        <Routes>
-          <Route path="/login"    element={<LoginPage />} />
-          <Route path="/"         element={<ProtectedRoute><PredictionPage /></ProtectedRoute>} />
-          <Route path="/batch"    element={<ProtectedRoute><BatchPredictPage /></ProtectedRoute>} />
-          <Route path="/pipeline" element={<ProtectedRoute><PipelineAnalysisPage /></ProtectedRoute>} />
-          <Route path="/compare"  element={<ProtectedRoute><ModelComparePage /></ProtectedRoute>} />
-          <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-          <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
-          <Route path="/models"   element={<ProtectedRoute><ModelUploadPage /></ProtectedRoute>} />
-          <Route path="/api-keys" element={<ProtectedRoute><ApiKeysPage /></ProtectedRoute>} />
-          <Route path="/profile"  element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-          <Route path="*"         element={<Navigate to="/" replace />} />
-        </Routes>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {children}
       </main>
     </div>
+  )
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <DashboardPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/models"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <ModelUploadPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ingest"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <BatchPredictPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/batch"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <BatchPredictPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/diagnosis"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <PipelineAnalysisPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pipeline"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <PipelineAnalysisPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/api-keys"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <ApiKeysPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <ProfilePage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/predict"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <PredictionPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/analytics"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <AnalyticsPage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/compare"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <ModelComparePage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    </Routes>
   )
 }
 
 export default function App() {
   return (
     <AuthProvider>
-      <Layout />
+      <AppRoutes />
     </AuthProvider>
   )
 }

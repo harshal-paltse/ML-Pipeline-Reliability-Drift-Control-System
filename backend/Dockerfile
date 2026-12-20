@@ -2,23 +2,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
+# Install Sydrel with optional server + PostgreSQL extras
+COPY pyproject.toml README.md ./
+COPY src ./src
 
-# Copy requirements and install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir ".[server,cli,postgres]"
 
-# Copy application code
-COPY . .
-
-# Create necessary directories
-RUN mkdir -p data/training data/inference models logs
-
-# Expose port
 EXPOSE 8000
 
-# Run the application
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "sydrel.server.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

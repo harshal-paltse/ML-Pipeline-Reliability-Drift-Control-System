@@ -1,269 +1,542 @@
-/**
- * Batch Prediction Page — paste CSV rows or upload a CSV file,
- * run predictions on all rows at once, download results as CSV.
- */
-import { useState, useRef, useEffect } from 'react'
-import { fetchUploadedModels, predictLoan } from '../hooks/useApi'
-import type { UploadedModel } from '../types'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import {
+  evaluateReliability,
+  extractApiError,
+  ingestTelemetry,
+  listModels,
+} from '../hooks/useApi'
+import { useAuth } from '../hooks/useAuth'
+import type {
+  EvaluateResponse,
+  MonitoredModel,
+  TelemetryEventInput,
+} from '../types'
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n)
+const MAX_EVENTS_PER_REQUEST = 5000
 
-interface BatchRow { [key: string]: string }
-interface BatchResult extends BatchRow {
-  _prediction: string
-  _label: string
-  _confidence: string
-  _risk: string
+const SAMPLE_JSON = JSON.stringify(
+  [
+    {
+      features: { income: 62000, age: 34, credit_score: 710, debt_ratio: 0.24 },
+      prediction: 1,
+      actual: 1,
+      confidence: 0.89,
+      y_prob: 0.89,
+    },
+    {
+      features: { income: 41000, age: 27, credit_score: 645, debt_ratio: 0.42 },
+      prediction: 0,
+      actual: 0,
+      confidence: 0.76,
+      y_prob: 0.24,
+    },
+  ],
+  null,
+  2,
+)
+
+function parseScalar(raw: string): string | number | boolean | null {
+  const trimmed = raw.trim()
+  if (trimmed === '' || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'nan') {
+    return null
+  }
+  if (trimmed.toLowerCase() === 'true') return true
+  if (trimmed.toLowerCase() === 'false') return false
+  const num = Number(trimmed)
+  if (!Number.isNaN(num) && trimmed !== '') {
+    return num
+  }
+  return trimmed
+}
+
+function parseCsvLine(line: string): string[] {
+  const out: string[] = []
+  let current = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"'
+        i += 1
+      } else {
+        inQuotes = !inQuotes
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(current)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+  out.push(current)
+  return out.map((v) => v.trim())
+}
+
+function parseCsvTelemetry(text: string): TelemetryEventInput[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (lines.length < 2) {
+    throw new Error('CSV must include a header row and at least one telemetry row.')
+  }
+
+  const headers = parseCsvLine(lines[0])
+  const predIdx = headers.findIndex((h) => h.toLowerCase() === 'prediction')
+  if (predIdx === -1) {
+    throw new Error('CSV header must contain a "prediction" column.')
+  }
+  const actualIdx = headers.findIndex((h) =>
+    ['actual', 'target', 'label', 'y_true'].includes(h.toLowerCase()),
+  )
+  const confIdx = headers.findIndex((h) => h.toLowerCase() === 'confidence')
+  const probIdx = headers.findIndex((h) =>
+    ['y_prob', 'probability', 'prob'].includes(h.toLowerCase()),
+  )
+
+  const reserved = new Set([predIdx, actualIdx, confIdx, probIdx].filter((idx) => idx >= 0))
+  const events: TelemetryEventInput[] = []
+
+  for (let r = 1; r < lines.length; r += 1) {
+    const cols = parseCsvLine(lines[r])
+    if (cols.length !== headers.length) {
+      throw new Error(`Row ${r + 1} has ${cols.length} columns; expected ${headers.length}.`)
+    }
+    const predVal = parseScalar(cols[predIdx])
+    if (predVal === null) {
+      throw new Error(`Row ${r + 1} has an empty "prediction" value.`)
+    }
+
+    const features: Record<string, string | number | boolean | null> = {}
+    headers.forEach((header, idx) => {
+      if (!reserved.has(idx)) {
+        features[header] = parseScalar(cols[idx])
+      }
+    })
+
+    const event: TelemetryEventInput = {
+      features,
+      prediction: predVal,
+    }
+    if (actualIdx >= 0) {
+      event.actual = parseScalar(cols[actualIdx])
+    }
+    if (confIdx >= 0) {
+      const conf = parseScalar(cols[confIdx])
+      event.confidence = typeof conf === 'number' ? conf : null
+    }
+    if (probIdx >= 0) {
+      const prob = parseScalar(cols[probIdx])
+      event.y_prob = typeof prob === 'number' ? prob : null
+    }
+    events.push(event)
+  }
+
+  return events
+}
+
+function parseJsonTelemetry(text: string): TelemetryEventInput[] {
+  const parsed: unknown = JSON.parse(text)
+  const rows = Array.isArray(parsed)
+    ? parsed
+    : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { events?: unknown }).events)
+      ? (parsed as { events: unknown[] }).events
+      : null
+
+  if (!rows || rows.length === 0) {
+    throw new Error('JSON must be a non-empty array of telemetry events or {"events": [...]}.')
+  }
+
+  return rows.map((row, idx) => {
+    if (typeof row !== 'object' || row === null) {
+      throw new Error(`Event #${idx + 1} must be an object.`)
+    }
+    const obj = row as Record<string, unknown>
+    if (typeof obj.features !== 'object' || obj.features === null || Array.isArray(obj.features)) {
+      throw new Error(`Event #${idx + 1} is missing a "features" object.`)
+    }
+    if (obj.prediction === undefined || obj.prediction === null) {
+      throw new Error(`Event #${idx + 1} is missing a "prediction" value.`)
+    }
+    return {
+      features: obj.features as Record<string, string | number | boolean | null>,
+      prediction: obj.prediction as string | number | boolean,
+      actual: (obj.actual ?? null) as string | number | boolean | null,
+      confidence: typeof obj.confidence === 'number' ? obj.confidence : null,
+      y_prob: typeof obj.y_prob === 'number' ? obj.y_prob : null,
+    }
+  })
 }
 
 export default function BatchPredictPage() {
-  const [activeModel, setActiveModel] = useState<UploadedModel | null>(null)
-  const [csvText, setCsvText]         = useState('')
-  const [results, setResults]         = useState<BatchResult[]>([])
-  const [running, setRunning]         = useState(false)
-  const [progress, setProgress]       = useState(0)
-  const [error, setError]             = useState<string | null>(null)
-  const fileRef                       = useRef<HTMLInputElement>(null)
+  const { user } = useAuth()
+  const canWrite = user?.role === 'admin' || user?.role === 'analyst'
 
-  useEffect(() => {
-    fetchUploadedModels()
-      .then(ms => setActiveModel(ms.find(m => m.is_active) ?? null))
-      .catch(() => {})
+  const [models, setModels] = useState<MonitoredModel[]>([])
+  const [selectedModelId, setSelectedModelId] = useState<number | ''>('')
+  const [loadingModels, setLoadingModels] = useState(true)
+
+  const [inputMode, setInputMode] = useState<'json' | 'csv'>('json')
+  const [rawPayload, setRawPayload] = useState(SAMPLE_JSON)
+  const [evalLimit, setEvalLimit] = useState(500)
+  const [strictWarnings, setStrictWarnings] = useState(false)
+
+  const [ingesting, setIngesting] = useState(false)
+  const [evaluating, setEvaluating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [ingestSummary, setIngestSummary] = useState<{ ingested: number; modelId: number } | null>(null)
+  const [evalResult, setEvalResult] = useState<EvaluateResponse | null>(null)
+
+  const loadModels = useCallback(async () => {
+    setLoadingModels(true)
+    setError(null)
+    try {
+      const rows = await listModels()
+      setModels(rows)
+      if (rows.length > 0) {
+        const active = rows.find((m) => m.is_active) ?? rows[0]
+        setSelectedModelId(active.id)
+      }
+    } catch (err: unknown) {
+      setError(extractApiError(err, 'Failed to load monitored models.'))
+    } finally {
+      setLoadingModels(false)
+    }
   }, [])
 
-  const parseCSV = (text: string): BatchRow[] => {
-    const lines = text.trim().split('\n').filter(Boolean)
-    if (lines.length < 2) return []
-    const headers = lines[0].split(',').map(h => h.trim())
-    return lines.slice(1).map(line => {
-      const vals = line.split(',').map(v => v.trim())
-      const row: BatchRow = {}
-      headers.forEach((h, i) => { row[h] = vals[i] ?? '' })
-      return row
-    })
-  }
+  useEffect(() => {
+    void loadModels()
+  }, [loadModels])
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileLoad = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = ev => setCsvText(ev.target?.result as string ?? '')
-    reader.readAsText(file)
+    const text = await file.text()
+    setRawPayload(text)
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      setInputMode('csv')
+    } else {
+      setInputMode('json')
+    }
+    setError(null)
   }
 
-  const handleRun = async () => {
-    if (!activeModel) return
-    const rows = parseCSV(csvText)
-    if (!rows.length) { setError('No valid rows found. Check CSV format.'); return }
-
-    setRunning(true); setError(null); setResults([]); setProgress(0)
-    const out: BatchResult[] = []
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i]
-      const features: Record<string, number> = {}
-      for (const f of activeModel.feature_names) {
-        features[f] = parseFloat(row[f] ?? '0') || 0
-      }
-      try {
-        const res = await predictLoan({ features })
-        out.push({
-          ...row,
-          _prediction: String(res.prediction),
-          _label:      res.label,
-          _confidence: (res.confidence * 100).toFixed(1) + '%',
-          _risk:       res.risk_level,
-        })
-      } catch {
-        out.push({ ...row, _prediction: '-1', _label: 'Error', _confidence: '-', _risk: '-' })
-      }
-      setProgress(Math.round(((i + 1) / rows.length) * 100))
+  const handleIngest = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canWrite) {
+      setError('Ingestion requires analyst or admin role.')
+      return
+    }
+    if (selectedModelId === '') {
+      setError('Select a monitored model first.')
+      return
     }
 
-    setResults(out)
-    setRunning(false)
+    setError(null)
+    setIngestSummary(null)
+
+    let events: TelemetryEventInput[]
+    try {
+      events =
+        inputMode === 'csv' ? parseCsvTelemetry(rawPayload) : parseJsonTelemetry(rawPayload)
+    } catch (parseErr: unknown) {
+      setError(parseErr instanceof Error ? parseErr.message : 'Unable to parse telemetry payload.')
+      return
+    }
+
+    setIngesting(true)
+    try {
+      let totalIngested = 0
+      for (let i = 0; i < events.length; i += MAX_EVENTS_PER_REQUEST) {
+        const chunk = events.slice(i, i + MAX_EVENTS_PER_REQUEST)
+        const res = await ingestTelemetry({ model_id: selectedModelId, events: chunk })
+        totalIngested += res.ingested
+      }
+      setIngestSummary({ ingested: totalIngested, modelId: selectedModelId })
+    } catch (err: unknown) {
+      setError(extractApiError(err, 'Telemetry ingestion failed.'))
+    } finally {
+      setIngesting(false)
+    }
   }
 
-  const downloadCSV = () => {
-    if (!results.length) return
-    const headers = Object.keys(results[0])
-    const csv = [
-      headers.join(','),
-      ...results.map(r => headers.map(h => r[h] ?? '').join(','))
-    ].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url  = URL.createObjectURL(blob)
-    const a    = document.createElement('a')
-    a.href = url; a.download = 'batch_predictions.csv'; a.click()
-    URL.revokeObjectURL(url)
+  const handleEvaluate = async () => {
+    if (!canWrite) {
+      setError('Reliability evaluation requires analyst or admin role.')
+      return
+    }
+    if (selectedModelId === '') {
+      setError('Select a monitored model first.')
+      return
+    }
+
+    setEvaluating(true)
+    setError(null)
+    try {
+      const res = await evaluateReliability(selectedModelId, evalLimit, strictWarnings)
+      setEvalResult(res)
+    } catch (err: unknown) {
+      setError(extractApiError(err, 'Reliability evaluation failed.'))
+    } finally {
+      setEvaluating(false)
+    }
   }
 
-  const approved = results.filter(r => r._label === 'Approved').length
-  const rejected = results.filter(r => r._label === 'Rejected').length
-
-  if (!activeModel) return (
-    <div className="max-w-xl mx-auto px-4 py-20 text-center">
-      <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-5">
-        <svg className="w-8 h-8 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-            d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-      </div>
-      <h2 className="text-xl font-bold text-text mb-2">No Model Activated</h2>
-      <p className="text-subtext text-sm mb-6">Upload and activate a model first.</p>
-      <Link to="/models" className="inline-flex items-center gap-2 btn-primary px-6 py-2.5 text-sm">
-        Upload a Model →
-      </Link>
-    </div>
-  )
-
-  const sampleCSV = activeModel.feature_names.join(',') + '\n' +
-    activeModel.feature_names.map(() => '0').join(',')
+  const selectedModel = models.find((m) => m.id === selectedModelId)
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
-      <div className="mb-8">
-        <p className="text-xs font-semibold text-subtext uppercase tracking-wider mb-1">Batch Processing</p>
-        <h1 className="text-2xl font-bold text-text">Batch Prediction</h1>
-        <p className="text-subtext text-sm mt-1">
-          Run predictions on multiple applicants at once. Upload a CSV or paste data below.
-        </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Telemetry Ingestion & Evaluation</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Stream prediction batches to <code className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">/api/v1/telemetry/ingest</code> and run core reliability evaluation.
+          </p>
+        </div>
+        <Link
+          to="/dashboard"
+          className="px-3.5 py-2 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50"
+        >
+          Back to Dashboard
+        </Link>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        {/* Input */}
-        <div className="card p-6">
-          <div className="flex items-center justify-between mb-4">
-            <p className="text-sm font-semibold text-text">Input CSV</p>
-            <div className="flex gap-2">
-              <button onClick={() => setCsvText(sampleCSV)}
-                className="text-xs text-accent hover:underline">Load sample</button>
-              <label className="text-xs text-accent hover:underline cursor-pointer">
-                Upload file
-                <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
-              </label>
-            </div>
-          </div>
-          <p className="text-xs text-subtext mb-2">
-            Required columns: <code className="font-mono">{activeModel.feature_names.join(', ')}</code>
-          </p>
-          <textarea
-            value={csvText}
-            onChange={e => setCsvText(e.target.value)}
-            rows={10}
-            placeholder={`${activeModel.feature_names.join(',')}\n35,600000,720,8,500000,...`}
-            className="w-full border border-border rounded-lg px-3 py-2.5 text-xs font-mono text-text bg-white resize-none"
-          />
-          {error && <p className="text-danger text-xs mt-2">{error}</p>}
-          <button
-            onClick={handleRun}
-            disabled={running || !csvText.trim()}
-            className="btn-primary w-full py-2.5 text-sm mt-4"
-          >
-            {running ? `Running... ${progress}%` : `Run Batch (${parseCSV(csvText).length} rows)`}
-          </button>
-          {running && (
-            <div className="mt-3 h-2 bg-surface rounded-full overflow-hidden">
-              <div className="h-full bg-accent rounded-full transition-all duration-300"
-                style={{ width: `${progress}%` }} />
-            </div>
-          )}
+      {!canWrite && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 text-sm">
+          Signed in with role <strong>{user?.role}</strong>. Telemetry ingestion and evaluation require an <code>analyst</code> or <code>admin</code> account.
         </div>
+      )}
 
-        {/* Summary */}
-        <div className="flex flex-col gap-4">
-          <div className="card p-5">
-            <p className="text-xs font-semibold text-subtext uppercase tracking-wider mb-4">Results Summary</p>
-            {results.length === 0 ? (
-              <p className="text-subtext text-sm">Run batch to see results.</p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-subtext">Total processed</span>
-                  <span className="font-bold text-text">{results.length}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-subtext">Approved</span>
-                  <span className="font-bold text-success">{approved} ({results.length ? ((approved/results.length)*100).toFixed(0) : 0}%)</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-subtext">Rejected</span>
-                  <span className="font-bold text-danger">{rejected} ({results.length ? ((rejected/results.length)*100).toFixed(0) : 0}%)</span>
-                </div>
-                <div className="h-3 bg-surface rounded-full overflow-hidden mt-1">
-                  <div className="h-full bg-success rounded-full transition-all"
-                    style={{ width: `${results.length ? (approved/results.length)*100 : 0}%` }} />
-                </div>
-                <button onClick={downloadCSV}
-                  className="btn-primary py-2 text-sm mt-2">
-                  ↓ Download Results CSV
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-sm flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)} className="text-xs underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {loadingModels ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+          Loading monitored models...
+        </div>
+      ) : models.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">No monitored models registered</h2>
+          <p className="text-sm text-slate-500">
+            Register a model and upload a reference dataset before ingesting telemetry batches.
+          </p>
+          <Link
+            to="/models"
+            className="inline-block px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800"
+          >
+            Register Model
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <form
+            onSubmit={handleIngest}
+            className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">1. Ingest Prediction Batch</h2>
+                <p className="text-xs text-slate-500">
+                  Submit tabular feature events alongside predictions, optional labels, and confidence scores.
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => setInputMode('json')}
+                  className={`px-3 py-1.5 rounded-md ${
+                    inputMode === 'json' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode('csv')}
+                  className={`px-3 py-1.5 rounded-md ${
+                    inputMode === 'csv' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  CSV
                 </button>
               </div>
-            )}
-          </div>
+            </div>
 
-          <div className="card p-5">
-            <p className="text-xs font-semibold text-subtext uppercase tracking-wider mb-3">Active Model</p>
-            <p className="font-semibold text-text">{activeModel.name}</p>
-            <p className="text-xs text-subtext font-mono mt-1">{activeModel.version}</p>
-            <p className="text-xs text-subtext mt-1">
-              {activeModel.feature_names.length} features · {activeModel.model_type}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Results table */}
-      {results.length > 0 && (
-        <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-            <p className="text-sm font-semibold text-text">Prediction Results ({results.length} rows)</p>
-            <button onClick={downloadCSV} className="text-xs text-accent hover:underline">Download CSV</button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-border bg-surface">
-                  <th className="text-left px-4 py-2.5 text-subtext font-semibold uppercase tracking-wider">#</th>
-                  {activeModel.feature_names.slice(0, 4).map(f => (
-                    <th key={f} className="text-left px-4 py-2.5 text-subtext font-semibold uppercase tracking-wider capitalize">
-                      {f.replace(/_/g, ' ')}
-                    </th>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="ingest-model-select" className="block text-xs font-medium text-slate-700 mb-1">
+                  Target Monitored Model
+                </label>
+                <select
+                  id="ingest-model-select"
+                  value={selectedModelId}
+                  onChange={(e) => setSelectedModelId(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} v{m.version} ({m.task_type}){m.has_reference ? '' : ' — no reference'}
+                    </option>
                   ))}
-                  <th className="text-left px-4 py-2.5 text-subtext font-semibold uppercase tracking-wider">Decision</th>
-                  <th className="text-left px-4 py-2.5 text-subtext font-semibold uppercase tracking-wider">Confidence</th>
-                  <th className="text-left px-4 py-2.5 text-subtext font-semibold uppercase tracking-wider">Risk</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.slice(0, 100).map((r, i) => (
-                  <tr key={i} className="border-b border-border/50 hover:bg-surface/50">
-                    <td className="px-4 py-2.5 text-subtext">{i + 1}</td>
-                    {activeModel.feature_names.slice(0, 4).map(f => (
-                      <td key={f} className="px-4 py-2.5 font-mono text-text">{r[f] ?? '—'}</td>
-                    ))}
-                    <td className="px-4 py-2.5">
-                      <span className={r._label === 'Approved' ? 'badge-success' : r._label === 'Error' ? 'badge-gray' : 'badge-danger'}>
-                        {r._label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-subtext">{r._confidence}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={
-                        r._risk === 'Low' ? 'text-success' :
-                        r._risk === 'Medium' ? 'text-warn' : 'text-danger'
-                      }>{r._risk}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {results.length > 100 && (
-              <p className="text-xs text-subtext text-center py-3">
-                Showing first 100 of {results.length} rows. Download CSV for full results.
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="telemetry-file" className="block text-xs font-medium text-slate-700 mb-1">
+                  Load from CSV or JSON File (Optional)
+                </label>
+                <input
+                  id="telemetry-file"
+                  type="file"
+                  accept=".json,.jsonl,.csv"
+                  onChange={handleFileLoad}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-200 file:text-xs file:font-medium file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100"
+                />
+              </div>
+            </div>
+
+            {selectedModel && !selectedModel.has_reference && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-xs">
+                Selected model does not have a baseline reference dataset yet. You can ingest telemetry now, but reliability evaluation requires uploading a reference dataset on the{' '}
+                <Link to="/models" className="underline font-medium">
+                  Models page
+                </Link>
+                .
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="telemetry-payload" className="block text-xs font-medium text-slate-700 mb-1">
+                {inputMode === 'json'
+                  ? 'Telemetry Events JSON (array or {"events": [...]})'
+                  : 'Telemetry CSV (requires "prediction" header; optional "actual", "confidence", "y_prob")'}
+              </label>
+              <textarea
+                id="telemetry-payload"
+                rows={11}
+                value={rawPayload}
+                onChange={(e) => setRawPayload(e.target.value)}
+                className="w-full font-mono text-xs p-3 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="submit"
+                disabled={ingesting || !canWrite}
+                className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800 disabled:opacity-50"
+              >
+                {ingesting ? 'Ingesting...' : 'Ingest Telemetry Batch'}
+              </button>
+              {ingestSummary && (
+                <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+                  Ingested {ingestSummary.ingested} telemetry event(s) for model #{ingestSummary.modelId}.
+                </span>
+              )}
+            </div>
+          </form>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">2. Trigger Evaluation</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Runs data quality, statistical drift, performance monitoring, policy gate, diagnosis, and remediation planning on ingested events.
               </p>
+            </div>
+
+            <div>
+              <label htmlFor="eval-limit" className="block text-xs font-medium text-slate-700 mb-1">
+                Recent Event Window Limit
+              </label>
+              <input
+                id="eval-limit"
+                type="number"
+                min={1}
+                max={10000}
+                value={evalLimit}
+                onChange={(e) => setEvalLimit(Math.max(1, Number(e.target.value) || 500))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={strictWarnings}
+                onChange={(e) => setStrictWarnings(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              Fail policy gate on warnings (strict mode)
+            </label>
+
+            <button
+              type="button"
+              onClick={handleEvaluate}
+              disabled={evaluating || !canWrite || selectedModelId === ''}
+              className="w-full px-4 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            >
+              {evaluating ? 'Evaluating...' : 'Evaluate Reliability Now'}
+            </button>
+
+            {evalResult && (
+              <div className="border-t border-slate-100 pt-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Snapshot ID</span>
+                  <span className="font-mono font-semibold text-slate-900">#{evalResult.snapshot_id}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Health Score</span>
+                  <span className="font-semibold text-slate-900">
+                    {evalResult.report.health_score.toFixed(1)} ({evalResult.report.status})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Policy Gate</span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-medium ${
+                      evalResult.gate.passed
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-red-50 text-red-700'
+                    }`}
+                  >
+                    {evalResult.gate.status.toUpperCase()} (exit {evalResult.gate.exit_code})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Drift / Quality Failure</span>
+                  <span className="font-mono text-slate-800">
+                    {(evalResult.report.drift.drift_score * 100).toFixed(1)}% / {(evalResult.report.quality.failure_score * 100).toFixed(1)}%
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Incident Detected</span>
+                  <span className="font-medium text-slate-900">
+                    {evalResult.diagnosis.is_incident ? 'Yes' : 'No'}
+                  </span>
+                </div>
+                <div className="pt-2 flex flex-wrap gap-2">
+                  <Link
+                    to="/dashboard"
+                    className="flex-1 text-center px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg font-medium hover:bg-slate-200"
+                  >
+                    View Dashboard
+                  </Link>
+                  <Link
+                    to="/diagnosis"
+                    className="flex-1 text-center px-3 py-1.5 bg-slate-900 text-white rounded-lg font-medium hover:bg-slate-800"
+                  >
+                    Open Diagnosis
+                  </Link>
+                </div>
+              </div>
             )}
           </div>
         </div>

@@ -1,0 +1,319 @@
+"""Policy evaluation engine for runtime SLOs and CI/CD reliability gates."""
+
+from __future__ import annotations
+
+import operator as _op
+from typing import Callable
+
+from pydantic import BaseModel, Field
+
+from sydrel.core.types import GateStatus, HealthReport
+from sydrel.policy.schema import ReliabilityPolicy
+
+_OPERATORS: dict[str, Callable[[float, float], bool]] = {
+    "lt": _op.lt,
+    "lte": _op.le,
+    "gt": _op.gt,
+    "gte": _op.ge,
+    "eq": _op.eq,
+}
+
+
+class RuleEvaluation(BaseModel):
+    rule_id: str
+    metric: str
+    actual_value: float | bool | None = None
+    operator: str
+    threshold: float | bool
+    passed: bool
+    action: str
+    message: str
+
+
+class GateDecision(BaseModel):
+    """Structured outcome of evaluating a HealthReport against a ReliabilityPolicy."""
+
+    status: GateStatus
+    passed: bool
+    exit_code: int
+    policy_name: str
+    health_score: float
+    evaluations: list[RuleEvaluation] = Field(default_factory=list)
+    failures: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    summary: str = ""
+
+    def to_markdown(self) -> str:
+        badge = {"pass": "PASS", "warn": "WARN", "fail": "FAIL"}[self.status.value]
+        lines = [
+            f"## Sydrel Reliability Gate: **{badge}**",
+            f"- **Policy:** `{self.policy_name}`",
+            f"- **Health Score:** `{self.health_score:.2f} / 100`",
+            f"- **Checks Run:** `{len(self.evaluations)}` | **Failures:** `{len(self.failures)}` | **Warnings:** `{len(self.warnings)}`",
+        ]
+        if self.failures:
+            lines.append("\n### Blocking Failures")
+            lines.extend(f"- {msg}" for msg in self.failures)
+        if self.warnings:
+            lines.append("\n### Warnings")
+            lines.extend(f"- {msg}" for msg in self.warnings)
+        return "\n".join(lines)
+
+
+def _extract_metric_map(report: HealthReport) -> dict[str, float]:
+    """Flatten report metrics into dotted keys for declarative custom rules."""
+    m: dict[str, float] = {
+        "health.score": report.health_score,
+        "drift.score": report.drift.drift_score,
+        "drift.max_psi": max((f.psi for f in report.drift.features), default=0.0),
+        "quality.failure_score": report.quality.failure_score,
+        "quality.schema_valid": 1.0 if report.quality.schema_valid else 0.0,
+        "performance.importance_score": report.performance.importance_score,
+        "performance.labeled_count": float(report.performance.labeled_count),
+    }
+    for k, v in report.performance.metrics.items():
+        m[f"performance.{k}"] = float(v)
+    for k, v in report.performance.confidence_metrics.items():
+        m[f"confidence.{k}"] = float(v)
+    for k, v in report.performance.calibration_metrics.items():
+        m[f"calibration.{k}"] = float(v)
+    for k, v in report.performance.baseline_deltas.items():
+        m[f"delta.{k}"] = float(v)
+    for f in report.drift.features:
+        m[f"feature.{f.feature}.psi"] = f.psi
+        m[f"feature.{f.feature}.p_value"] = f.p_value
+        m[f"feature.{f.feature}.statistic"] = f.statistic
+    return m
+
+
+class PolicyEngine:
+    """Evaluates HealthReport instances against ReliabilityPolicy SLOs."""
+
+    def evaluate(
+        self,
+        report: HealthReport,
+        policy: ReliabilityPolicy | None = None,
+        *,
+        strict_warnings: bool = False,
+    ) -> GateDecision:
+        pol = policy or ReliabilityPolicy()
+        evals: list[RuleEvaluation] = []
+
+        def record(
+            rule_id: str,
+            metric: str,
+            actual: float | bool,
+            op_name: str,
+            threshold: float | bool,
+            passed: bool,
+            action: str,
+            msg: str,
+        ) -> None:
+            evals.append(
+                RuleEvaluation(
+                    rule_id=rule_id,
+                    metric=metric,
+                    actual_value=actual,
+                    operator=op_name,
+                    threshold=threshold,
+                    passed=passed,
+                    action=action,
+                    message=msg,
+                )
+            )
+
+        # 1. Health score SLOs
+        record(
+            "health.min_fail",
+            "health.score",
+            report.health_score,
+            "gte",
+            pol.health.min_score_fail,
+            report.health_score >= pol.health.min_score_fail,
+            "fail",
+            f"Health score {report.health_score:.1f} below critical floor {pol.health.min_score_fail:.1f}.",
+        )
+        record(
+            "health.min_warn",
+            "health.score",
+            report.health_score,
+            "gte",
+            pol.health.min_score_warn,
+            report.health_score >= pol.health.min_score_warn,
+            "warn",
+            f"Health score {report.health_score:.1f} below warning threshold {pol.health.min_score_warn:.1f}.",
+        )
+
+        # 2. Schema & Data Quality SLOs
+        if pol.quality.require_valid_schema:
+            record(
+                "quality.schema_valid",
+                "quality.schema_valid",
+                report.quality.schema_valid,
+                "eq",
+                True,
+                report.quality.schema_valid,
+                "fail",
+                "Input batch failed required schema validation.",
+            )
+        record(
+            "quality.max_failure_fail",
+            "quality.failure_score",
+            report.quality.failure_score,
+            "lte",
+            pol.quality.max_failure_score_fail,
+            report.quality.failure_score <= pol.quality.max_failure_score_fail,
+            "fail",
+            f"Feature failure score {report.quality.failure_score:.2f} exceeds {pol.quality.max_failure_score_fail:.2f}.",
+        )
+        record(
+            "quality.max_failure_warn",
+            "quality.failure_score",
+            report.quality.failure_score,
+            "lte",
+            pol.quality.max_failure_score_warn,
+            report.quality.failure_score <= pol.quality.max_failure_score_warn,
+            "warn",
+            f"Feature failure score {report.quality.failure_score:.2f} exceeds warning {pol.quality.max_failure_score_warn:.2f}.",
+        )
+
+        # 3. Drift SLOs
+        record(
+            "drift.max_score_fail",
+            "drift.score",
+            report.drift.drift_score,
+            "lte",
+            pol.drift.max_drift_score_fail,
+            report.drift.drift_score <= pol.drift.max_drift_score_fail,
+            "fail",
+            f"Aggregate drift score {report.drift.drift_score:.2f} exceeds {pol.drift.max_drift_score_fail:.2f}.",
+        )
+        record(
+            "drift.max_score_warn",
+            "drift.score",
+            report.drift.drift_score,
+            "lte",
+            pol.drift.max_drift_score_warn,
+            report.drift.drift_score <= pol.drift.max_drift_score_warn,
+            "warn",
+            f"Aggregate drift score {report.drift.drift_score:.2f} exceeds warning {pol.drift.max_drift_score_warn:.2f}.",
+        )
+        max_psi = max((f.psi for f in report.drift.features), default=0.0)
+        record(
+            "drift.max_psi_fail",
+            "drift.max_psi",
+            max_psi,
+            "lte",
+            pol.drift.max_feature_psi_fail,
+            max_psi <= pol.drift.max_feature_psi_fail,
+            "fail",
+            f"Max feature PSI {max_psi:.3f} exceeds {pol.drift.max_feature_psi_fail:.3f}.",
+        )
+
+        # 4. Confidence & Supervised Performance SLOs (evaluated when metric is present)
+        avg_conf = report.performance.confidence_metrics.get("avg_confidence")
+        if avg_conf is not None:
+            record(
+                "confidence.min_fail",
+                "confidence.avg_confidence",
+                avg_conf,
+                "gte",
+                pol.performance.min_avg_confidence_fail,
+                avg_conf >= pol.performance.min_avg_confidence_fail,
+                "fail",
+                f"Average confidence {avg_conf:.3f} below {pol.performance.min_avg_confidence_fail:.3f}.",
+            )
+            record(
+                "confidence.min_warn",
+                "confidence.avg_confidence",
+                avg_conf,
+                "gte",
+                pol.performance.min_avg_confidence_warn,
+                avg_conf >= pol.performance.min_avg_confidence_warn,
+                "warn",
+                f"Average confidence {avg_conf:.3f} below warning {pol.performance.min_avg_confidence_warn:.3f}.",
+            )
+
+        accuracy = report.performance.metrics.get("accuracy")
+        if accuracy is not None and pol.performance.min_accuracy_fail is not None:
+            record(
+                "performance.min_accuracy",
+                "performance.accuracy",
+                accuracy,
+                "gte",
+                pol.performance.min_accuracy_fail,
+                accuracy >= pol.performance.min_accuracy_fail,
+                "fail",
+                f"Accuracy {accuracy:.3f} below minimum {pol.performance.min_accuracy_fail:.3f}.",
+            )
+
+        acc_delta = report.performance.baseline_deltas.get("accuracy")
+        if acc_delta is not None and pol.performance.max_accuracy_drop_fail is not None:
+            drop = -acc_delta
+            record(
+                "performance.max_accuracy_drop",
+                "delta.accuracy",
+                acc_delta,
+                "lte",
+                pol.performance.max_accuracy_drop_fail,
+                drop <= pol.performance.max_accuracy_drop_fail,
+                "fail",
+                f"Accuracy dropped by {drop:.3f} (limit {pol.performance.max_accuracy_drop_fail:.3f}).",
+            )
+
+        ece = report.performance.calibration_metrics.get("ece")
+        if ece is not None and pol.performance.max_ece_warn is not None:
+            record(
+                "calibration.max_ece",
+                "calibration.ece",
+                ece,
+                "lte",
+                pol.performance.max_ece_warn,
+                ece <= pol.performance.max_ece_warn,
+                "warn",
+                f"Calibration ECE {ece:.3f} exceeds {pol.performance.max_ece_warn:.3f}.",
+            )
+
+        # 5. Custom rules
+        flat_metrics = _extract_metric_map(report)
+        for rule in pol.custom_rules:
+            if not rule.enabled or rule.metric not in flat_metrics:
+                continue
+            val = flat_metrics[rule.metric]
+            passed = _OPERATORS[rule.operator](val, rule.threshold)
+            desc = rule.description or f"{rule.metric} ({val:.4g}) {rule.operator} {rule.threshold}"
+            record(
+                rule.id, rule.metric, val, rule.operator, rule.threshold, passed, rule.action, desc
+            )
+
+        failures = [e.message for e in evals if not e.passed and e.action == "fail"]
+        warnings = [e.message for e in evals if not e.passed and e.action == "warn"]
+
+        if failures or (strict_warnings and warnings):
+            status = GateStatus.FAIL
+            exit_code = 1
+            passed_gate = False
+        elif warnings:
+            status = GateStatus.WARN
+            exit_code = 0
+            passed_gate = True
+        else:
+            status = GateStatus.PASS
+            exit_code = 0
+            passed_gate = True
+
+        summary = (
+            f"Gate {status.value.upper()}: {len(failures)} failure(s), {len(warnings)} warning(s) "
+            f"(health={report.health_score:.1f})."
+        )
+        return GateDecision(
+            status=status,
+            passed=passed_gate,
+            exit_code=exit_code,
+            policy_name=pol.name,
+            health_score=report.health_score,
+            evaluations=evals,
+            failures=failures,
+            warnings=warnings,
+            summary=summary,
+        )

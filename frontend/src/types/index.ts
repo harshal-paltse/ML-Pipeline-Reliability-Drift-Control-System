@@ -2,16 +2,23 @@ export interface User {
   id: number
   username: string
   email: string
-  role: string
+  role: 'admin' | 'analyst' | 'viewer' | string
   is_active: boolean
-  created_at: string
-  last_login: string | null
 }
 
 export interface AuthState {
   user: User | null
   token: string | null
   isAuthenticated: boolean
+  loading: boolean
+}
+
+export interface AuthTokenResponse {
+  access_token: string
+  token_type: string
+  user_id: number
+  username: string
+  role: string
 }
 
 export interface ApiKey {
@@ -19,195 +26,224 @@ export interface ApiKey {
   name: string
   key_prefix: string
   is_active: boolean
-  created_at: string
-  last_used: string | null
   request_count: number
-}
-
-export interface ApiKeyCreated extends ApiKey {
-  key: string   // full raw key — shown once
-}
-
-export interface PredictionRequest {
-  age: number
-  income: number
-  credit_score: number
-  employment_years: number
-  loan_amount: number
-  inject_drift?: boolean
-}
-
-export interface PredictionResponse {
-  prediction: number
-  label: string
-  confidence: number
-  model_version: string
-  explanation: Record<string, number>
-  timestamp: string
-  risk_level: string
-  risk_factors: string[]
-}
-
-export interface FeatureDrift {
-  feature: string
-  ks_statistic: number
-  p_value: number
-  mean_diff: number
-  is_drifted: boolean
-}
-
-export interface MonitoringData {
-  health_score: number
-  drift_score: number
-  failure_score: number
-  confidence_score: number
-  importance_score: number
-  prediction_count: number
-  feature_drifts: FeatureDrift[]
-  feature_failures: Record<string, boolean>
-  health_history: HealthPoint[]
-  timestamp: string
-}
-
-export interface HealthPoint {
-  timestamp: string
-  health_score: number
-  drift_score: number
-  failure_score: number
-}
-
-export interface AlertItem {
-  id: number
-  timestamp: string
-  level: string
-  category: string
-  message: string
-  resolved: boolean
-}
-
-export interface ModelVersion {
-  id: number
-  version: string
+  last_used: string | null
   created_at: string
-  accuracy: number
-  f1_score: number
-  training_rows: number
-  is_active: boolean
-  notes: string | null
 }
 
-export interface UploadedModel {
+export interface ApiKeyCreated {
+  id: number
+  name: string
+  key: string
+  key_prefix: string
+}
+
+export type TaskType = 'classification' | 'regression'
+
+export interface MonitoredModel {
   id: number
   name: string
   version: string
-  filename: string
-  feature_names: string[]
-  model_type: string | null
-  uploaded_at: string
+  task_type: TaskType | string
   is_active: boolean
-  accuracy: number | null
-  notes: string | null
+  has_reference: boolean
+  created_at: string
 }
 
-export interface PredictionLog {
-  id: number
-  timestamp: string
-  age: number
-  income: number
-  credit_score: number
-  employment_years: number
-  loan_amount: number
-  prediction: number
-  label: string
-  confidence: number
-  model_version: string
-  is_drift_injected: boolean
+export interface CreateModelPayload {
+  name: string
+  version: string
+  task_type: TaskType
+  policy_yaml?: string
+  activate?: boolean
 }
 
-export interface PredictionStats {
-  total_predictions: number
-  approved_count: number
-  rejected_count: number
-  approval_rate: number
-  avg_confidence: number
-  avg_credit_score: number
-  avg_income: number
-  avg_loan_amount: number
-  predictions_by_hour: Array<{ hour: string; approved: number; rejected: number }>
-  confidence_distribution: Array<{ range: string; count: number }>
+export interface ReferenceUploadResponse {
+  model_id: number
+  features: string[]
+  row_count: number
 }
 
-export interface FeatureImportance {
+export interface TelemetryEventInput {
+  features: Record<string, string | number | boolean | null>
+  prediction: string | number | boolean
+  actual?: string | number | boolean | null
+  confidence?: number | null
+  y_prob?: number | null
+}
+
+export interface IngestBatchPayload {
+  model_id: number
+  events: TelemetryEventInput[]
+}
+
+export interface IngestBatchResponse {
+  ingested: number
+  model_id: number
+}
+
+export interface FeatureDriftResult {
   feature: string
-  importance: number
+  dtype: 'numeric' | 'categorical'
+  method: string
+  statistic: number
+  p_value: number
+  adjusted_p_value: number | null
+  psi: number
+  effect_size: number
+  mean_diff: number
+  is_drifted: boolean
+  severity: string
+  sample_count: number
+  details: Record<string, unknown>
 }
 
-// ── Pipeline Analysis ─────────────────────────────────────────────────────────
-
-export interface PipelineBug {
-  severity: 'critical' | 'high' | 'medium' | 'low'
-  category: string
-  title: string
-  detail: string
-  fix: string
+export interface DriftReport {
+  drift_score: number
+  drifted_features: string[]
+  total_features: number
+  method: string
+  sample_count: number
+  features: FeatureDriftResult[]
+  warnings: string[]
 }
 
-export interface PipelineConflict {
-  type: string
-  description: string
-  resolution: string
-}
-
-export interface PipelineWarning {
-  category: string
+export interface FeatureQualityIssue {
+  feature: string
+  issue_type: string
+  severity: string
+  value: number | string | null
+  threshold: number | string | null
   message: string
 }
 
-export interface PipelineSuggestion {
-  priority: 'high' | 'medium' | 'low'
-  title: string
+export interface QualityReport {
+  failure_score: number
+  row_count: number
+  schema_valid: boolean
+  issues: FeatureQualityIssue[]
+  feature_failures: Record<string, boolean>
+  null_rates: Record<string, number>
+}
+
+export interface PerformanceReport {
+  task_type: string
+  total_predictions: number
+  labeled_count: number
+  metrics: Record<string, number>
+  confidence_metrics: Record<string, number>
+  calibration_metrics: Record<string, number>
+  baseline_deltas: Record<string, number>
+  importance_score: number
+  warnings: string[]
+}
+
+export interface HealthReport {
+  timestamp: string
+  model_name: string
+  model_version: string
+  health_score: number
+  status: 'healthy' | 'degraded' | 'critical' | string
+  drift: DriftReport
+  quality: QualityReport
+  performance: PerformanceReport
+  warnings: string[]
+}
+
+export interface RuleEvaluation {
+  rule_id: string
+  metric: string
+  actual_value: number | boolean | null
+  operator: string
+  threshold: number | boolean
+  passed: boolean
+  action: string
+  message: string
+}
+
+export interface GateDecision {
+  status: 'pass' | 'warn' | 'fail' | string
+  passed: boolean
+  exit_code: number
+  policy_name: string
+  health_score: number
+  evaluations: RuleEvaluation[]
+  failures: string[]
+  warnings: string[]
+  summary: string
+}
+
+export interface EvidenceItem {
+  signal: string
+  metric: string
+  observed: number | string | boolean
+  expected_or_threshold: number | string | boolean
+  weight: number
   detail: string
 }
 
-export interface PipelineAnalysis {
-  id: number
-  model_id: number
-  status: 'pending' | 'running' | 'done' | 'failed'
-  error_message?: string
-  created_at: string
-  overall_score: number
-  code_quality: number
-  data_quality: number
-  model_health: number
-  pipeline_score: number
-  model_type: string
-  hyperparameters: Record<string, any>
-  feature_stats: Record<string, number>
-  bugs: PipelineBug[]
-  conflicts: PipelineConflict[]
-  warnings: PipelineWarning[]
-  suggestions: PipelineSuggestion[]
-  rewrite_summary: string
-  diff_lines: Array<{ type: 'add' | 'remove' | 'keep'; line: string }>
+export interface DiagnosisHypothesis {
+  category: string
+  confidence: number
+  severity: string
+  summary: string
+  affected_features: string[]
+  evidence: EvidenceItem[]
+  recommended_actions: string[]
 }
 
-export interface PipelineVersion {
-  id: number
-  version_tag: string
-  commit_hash: string
-  commit_msg: string
-  author: string
-  created_at: string
-  is_latest: boolean
-  changes_count: number
-  parent_hash: string | null
+export interface IncidentDiagnosis {
+  timestamp: string
+  model_name: string
+  model_version: string
+  health_score: number
+  health_status: string
+  is_incident: boolean
+  primary_cause: DiagnosisHypothesis | null
+  hypotheses: DiagnosisHypothesis[]
+  narrative: string
 }
 
-export interface PipelineSummary {
-  total: number
-  models_analyzed: number
-  avg_score: number
-  total_bugs_found: number
-  top_bug_categories: Array<{ category: string; count: number }>
-  versions_created: number
+export interface RemediationPlan {
+  plan_id: string
+  model_name: string
+  model_version: string
+  environment: string
+  affects_live_traffic: boolean
+  incident_summary: string
+  recommended_action: string
+  fallback_actions: string[]
+  requires_approval: boolean
+  preconditions: string[]
+  rationale: string
+}
+
+export interface EvaluateResponse {
+  snapshot_id: number
+  report: HealthReport
+  gate: GateDecision
+  diagnosis: IncidentDiagnosis
+  remediation_plan: RemediationPlan
+}
+
+export interface LatestSnapshotResponse {
+  snapshot_id: number
+  timestamp: string
+  health_score: number
+  status: string
+  report: HealthReport
+  diagnosis: IncidentDiagnosis
+  gate: GateDecision
+}
+
+export interface AlertRecord {
+  id: number
+  model_id: number | null
+  type: string
+  severity: string
+  message: string
+  status: 'active' | 'resolved' | string
+  details: Record<string, unknown>
+  created_at: string
+  resolved_at: string | null
 }

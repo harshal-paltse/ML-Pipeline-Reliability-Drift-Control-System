@@ -1,0 +1,295 @@
+name: Sydrel Reliability Gate
+description: Evaluate ML batch drift, data quality, and SLO policies in CI/CD with Sydrel.
+
+inputs:
+  current-file:
+    description: Path to current inference/evaluation dataset (.parquet, .csv, .json, .jsonl)
+    required: true
+  reference:
+    description: Path to reference dataset or ReferenceProfile JSON
+    required: true
+  policy:
+    description: Optional path to sydrel.yaml reliability policy file
+    required: false
+    default: ""
+  pred-col:
+    description: Optional prediction column name in current batch
+    required: false
+    default: ""
+  target-col:
+    description: Optional ground-truth column name in current batch
+    required: false
+    default: ""
+  conf-col:
+    description: Optional confidence column name in current batch
+    required: false
+    default: ""
+  prob-col:
+    description: Optional probability column name in current batch
+    required: false
+    default: ""
+  strict:
+    description: Fail the gate on warnings as well as blocking failures
+    required: false
+    default: "false"
+  python-version:
+    description: Python version used for the isolated Sydrel gate runtime
+    required: false
+    default: "3.11"
+  sydrel-version:
+    description: Expected Sydrel package version to install and verify
+    required: false
+    default: "0.2.0"
+  install-source:
+    description: >
+      Explicitly versioned Sydrel[cli] source:
+      'action-checkout' (default, installs verified action repo checkout),
+      'git:<40-char-sha>' (pinned GitHub commit),
+      'pypi:<exact-version>' (exact PyPI pin), or
+      'wheel:<path>' (verified local wheel file)
+    required: false
+    default: "action-checkout"
+  wheel-sha256:
+    description: Optional expected SHA-256 hex digest when install-source uses 'wheel:<path>'
+    required: false
+    default: ""
+  artifact-name:
+    description: Name of the uploaded sanitized reliability report artifact
+    required: false
+    default: "sydrel-reliability-report"
+
+outputs:
+  gate-status:
+    description: Gate decision status (pass, warn, fail, or error)
+    value: ${{ steps.run_gate.outputs.gate-status }}
+  gate-exit-code:
+    description: Numeric exit code returned by sydrel check
+    value: ${{ steps.run_gate.outputs.gate-exit-code }}
+  report-path:
+    description: Path to sanitized Markdown reliability report
+    value: ${{ steps.run_gate.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install Sydrel CLI into isolated virtualenv
+      id: install_sydrel
+      shell: bash
+      env:
+        INPUT_SYDREL_VERSION: ${{ inputs.sydrel-version }}
+        INPUT_INSTALL_SOURCE: ${{ inputs.install-source }}
+        INPUT_WHEEL_SHA256: ${{ inputs.wheel-sha256 }}
+        SYDREL_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [[ ! "${INPUT_SYDREL_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([a-zA-Z0-9.-]+)?$ ]]; then
+          echo "::error::Invalid sydrel-version '${INPUT_SYDREL_VERSION}'. Must be an explicit version (e.g. 0.2.0)."
+          exit 2
+        fi
+
+        VENV_DIR="${RUNNER_TEMP}/sydrel-gate-venv"
+        rm -rf "${VENV_DIR}"
+        python -m venv "${VENV_DIR}"
+        VENV_PY="${VENV_DIR}/bin/python"
+        VENV_PIP="${VENV_DIR}/bin/pip"
+
+        "${VENV_PIP}" install --disable-pip-version-check --no-input --upgrade pip >/dev/null
+
+        INSTALL_TARGET=""
+        case "${INPUT_INSTALL_SOURCE}" in
+          action-checkout)
+            ACTION_REPO_ROOT="$(cd "${SYDREL_ACTION_PATH}/../../.." && pwd)"
+            if [[ ! -f "${ACTION_REPO_ROOT}/pyproject.toml" ]]; then
+              echo "::error::Sydrel pyproject.toml not found in action repository root '${ACTION_REPO_ROOT}'."
+              exit 2
+            fi
+            ACTION_REPO_ROOT="${ACTION_REPO_ROOT}" INPUT_SYDREL_VERSION="${INPUT_SYDREL_VERSION}" "${VENV_PY}" - <<'PY'
+        import os, pathlib, re
+        toml_text = pathlib.Path(os.environ["ACTION_REPO_ROOT"], "pyproject.toml").read_text(encoding="utf-8")
+        name_m = re.search(r'^name\s*=\s*"([^"]+)"', toml_text, re.MULTILINE)
+        ver_m = re.search(r'^version\s*=\s*"([^"]+)"', toml_text, re.MULTILINE)
+        if not name_m or name_m.group(1) != "sydrel":
+            raise SystemExit("Action root pyproject.toml is not package 'sydrel'.")
+        expected = os.environ["INPUT_SYDREL_VERSION"]
+        if not ver_m or ver_m.group(1) != expected:
+            raise SystemExit(f"Sydrel version mismatch in action checkout: found {ver_m.group(1) if ver_m else None}, expected {expected}.")
+        PY
+            INSTALL_TARGET="${ACTION_REPO_ROOT}[cli]"
+            ;;
+          git:*)
+            GIT_SHA="${INPUT_INSTALL_SOURCE#git:}"
+            if [[ ! "${GIT_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::'git:' install-source must specify a full 40-char commit SHA."
+              exit 2
+            fi
+            INSTALL_TARGET="git+https://github.com/harshal-paltse/sydrel.git@${GIT_SHA}#egg=sydrel[cli]"
+            ;;
+          pypi:*)
+            PYPI_VER="${INPUT_INSTALL_SOURCE#pypi:}"
+            if [[ ! "${PYPI_VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([a-zA-Z0-9.-]+)?$ ]] || [[ "${PYPI_VER}" != "${INPUT_SYDREL_VERSION}" ]]; then
+              echo "::error::'pypi:' install-source must match explicit sydrel-version (${INPUT_SYDREL_VERSION})."
+              exit 2
+            fi
+            INSTALL_TARGET="sydrel[cli]==${PYPI_VER}"
+            ;;
+          wheel:*)
+            WHEEL_PATH="${INPUT_INSTALL_SOURCE#wheel:}"
+            if [[ ! -f "${WHEEL_PATH}" ]] || [[ "${WHEEL_PATH}" != *.whl ]]; then
+              echo "::error::Wheel file not found: '${WHEEL_PATH}'."
+              exit 2
+            fi
+            if [[ -n "${INPUT_WHEEL_SHA256}" ]]; then
+              ACTUAL_SHA="$(sha256sum "${WHEEL_PATH}" | awk '{print $1}')"
+              if [[ "${ACTUAL_SHA}" != "${INPUT_WHEEL_SHA256}" ]]; then
+                echo "::error::Wheel SHA-256 verification failed."
+                exit 2
+              fi
+            fi
+            INSTALL_TARGET="${WHEEL_PATH}[cli]"
+            ;;
+          *)
+            echo "::error::Unsupported install-source '${INPUT_INSTALL_SOURCE}'."
+            exit 2
+            ;;
+        esac
+
+        echo "Installing Sydrel CLI from verified source..."
+        "${VENV_PIP}" install --disable-pip-version-check --no-input "${INSTALL_TARGET}"
+
+        INSTALLED_VER="$("${VENV_DIR}/bin/sydrel" version)"
+        if [[ "${INSTALLED_VER}" != *"${INPUT_SYDREL_VERSION}"* ]]; then
+          echo "::error::Installed CLI version '${INSTALLED_VER}' does not contain '${INPUT_SYDREL_VERSION}'."
+          exit 2
+        fi
+        echo "Verified CLI: ${INSTALLED_VER}"
+        echo "venv-dir=${VENV_DIR}" >> "${GITHUB_OUTPUT}"
+
+    - name: Run Sydrel Reliability Gate
+      id: run_gate
+      shell: bash
+      env:
+        VENV_DIR: ${{ steps.install_sydrel.outputs.venv-dir }}
+        INPUT_CURRENT_FILE: ${{ inputs.current-file }}
+        INPUT_REFERENCE: ${{ inputs.reference }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_PRED_COL: ${{ inputs.pred-col }}
+        INPUT_TARGET_COL: ${{ inputs.target-col }}
+        INPUT_CONF_COL: ${{ inputs.conf-col }}
+        INPUT_PROB_COL: ${{ inputs.prob-col }}
+        INPUT_STRICT: ${{ inputs.strict }}
+      run: |
+        set -euo pipefail
+
+        SYDREL_BIN="${VENV_DIR}/bin/sydrel"
+        VENV_PY="${VENV_DIR}/bin/python"
+
+        REPORT_DIR="${RUNNER_TEMP}/sydrel-gate-reports"
+        mkdir -p "${REPORT_DIR}"
+        MD_REPORT="${REPORT_DIR}/sydrel-gate-report.md"
+        JSON_REPORT="${REPORT_DIR}/sydrel-gate-report.json"
+
+        ARGS=(
+          "${INPUT_CURRENT_FILE}"
+          --reference "${INPUT_REFERENCE}"
+          --format markdown
+          --out-file "${MD_REPORT}"
+        )
+        JSON_ARGS=(
+          "${INPUT_CURRENT_FILE}"
+          --reference "${INPUT_REFERENCE}"
+          --format json
+          --out-file "${JSON_REPORT}"
+        )
+
+        if [[ -n "${INPUT_POLICY}" ]]; then
+          ARGS+=(--policy "${INPUT_POLICY}")
+          JSON_ARGS+=(--policy "${INPUT_POLICY}")
+        fi
+        if [[ -n "${INPUT_PRED_COL}" ]]; then
+          ARGS+=(--pred-col "${INPUT_PRED_COL}")
+          JSON_ARGS+=(--pred-col "${INPUT_PRED_COL}")
+        fi
+        if [[ -n "${INPUT_TARGET_COL}" ]]; then
+          ARGS+=(--target-col "${INPUT_TARGET_COL}")
+          JSON_ARGS+=(--target-col "${INPUT_TARGET_COL}")
+        fi
+        if [[ -n "${INPUT_CONF_COL}" ]]; then
+          ARGS+=(--conf-col "${INPUT_CONF_COL}")
+          JSON_ARGS+=(--conf-col "${INPUT_CONF_COL}")
+        fi
+        if [[ -n "${INPUT_PROB_COL}" ]]; then
+          ARGS+=(--prob-col "${INPUT_PROB_COL}")
+          JSON_ARGS+=(--prob-col "${INPUT_PROB_COL}")
+        fi
+        if [[ "${INPUT_STRICT}" == "true" ]]; then
+          ARGS+=(--strict)
+          JSON_ARGS+=(--strict)
+        fi
+
+        set +e
+        "${SYDREL_BIN}" check "${ARGS[@]}"
+        GATE_EXIT=$?
+        "${SYDREL_BIN}" check "${JSON_ARGS[@]}" >/dev/null 2>&1 || true
+        set -e
+
+        # Sanitize reports (strip runner workspace paths and redact accidental secrets/credentials)
+        MD_REPORT="${MD_REPORT}" JSON_REPORT="${JSON_REPORT}" "${VENV_PY}" - <<'PY'
+        import os, pathlib, re
+
+        patterns = [
+            (re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE), r"\1[REDACTED]"),
+            (re.compile(r"\bsydrel_[A-Za-z0-9_\-]{8,}"), "[REDACTED_API_KEY]"),
+            (re.compile(r"(?i)(token|secret|password|api_key)\s*[:=]\s*[^\s,;]+"), r"\1=[REDACTED]"),
+        ]
+        for env_key in ("RUNNER_TEMP", "GITHUB_WORKSPACE"):
+            val = os.environ.get(env_key, "")
+            if val:
+                patterns.append((re.compile(re.escape(val)), f"<{env_key}>"))
+
+        for p_env in ("MD_REPORT", "JSON_REPORT"):
+            path = pathlib.Path(os.environ[p_env])
+            if path.is_file():
+                text = path.read_text(encoding="utf-8", errors="replace")
+                for rx, repl in patterns:
+                    text = rx.sub(repl, text)
+                path.write_text(text, encoding="utf-8")
+        PY
+
+        GATE_STATUS="fail"
+        if [[ "${GATE_EXIT}" -eq 0 ]]; then
+          if [[ -f "${MD_REPORT}" ]] && grep -q "Gate: \*\*WARN\*\*" "${MD_REPORT}"; then
+            GATE_STATUS="warn"
+          else
+            GATE_STATUS="pass"
+          fi
+        elif [[ "${GATE_EXIT}" -gt 1 ]]; then
+          GATE_STATUS="error"
+        fi
+
+        {
+          echo "gate-status=${GATE_STATUS}"
+          echo "gate-exit-code=${GATE_EXIT}"
+          echo "report-path=${MD_REPORT}"
+          echo "report-dir=${REPORT_DIR}"
+        } >> "${GITHUB_OUTPUT}"
+
+        if [[ -f "${MD_REPORT}" ]] && [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          cat "${MD_REPORT}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        exit "${GATE_EXIT}"
+
+    - name: Upload Sanitized Reliability Reports
+      if: always() && steps.run_gate.outputs.report-dir != ''
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.run_gate.outputs.report-dir }}
+        if-no-files-found: warn
+        retention-days: 14

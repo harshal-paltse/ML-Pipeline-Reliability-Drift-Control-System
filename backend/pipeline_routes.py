@@ -2,11 +2,18 @@
 Pipeline Analysis Routes — GitHub-style model inspection, bug detection,
 code rewriting, and version history endpoints.
 """
-import os
 import logging
-import joblib
+import os
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import List, Optional
+
+_SRC = Path(__file__).resolve().parent.parent / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from sydrel.remediation import SafeArtifactLoader  # noqa: E402
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
@@ -53,7 +60,7 @@ def _run_analysis_bg(model_id: int, analysis_id: int, db_url: str, username: str
         analysis.status = "running"
         db.commit()
 
-        clf = joblib.load(model.file_path)
+        clf = SafeArtifactLoader().load(model.file_path, allow_unsafe_pickle=False)
         result = run_full_analysis(clf, model.feature_names, model_id, username)
 
         # Persist analysis results

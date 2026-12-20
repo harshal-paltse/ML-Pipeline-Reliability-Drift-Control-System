@@ -1,114 +1,284 @@
-name: CI — Lint & Test
+name: CI — Lint, Test & Reliability Gate
 
 on:
   push:
-    branches: [main, "feature/**", "fix/**"]
+    branches: [main, "feat/**", "feature/**", "fix/**"]
   pull_request:
     branches: [main]
 
+permissions: {}
+
 jobs:
-  # ── Backend ────────────────────────────────────────────────────────────────
-  backend-lint:
-    name: Backend — Lint (ruff)
+  core-lint:
+    name: Core & Server — Lint, Format & Type Check
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    permissions:
+      contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
-      - name: Cache pip
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
-          restore-keys: ${{ runner.os }}-pip-
-
-      - name: Install dependencies
-        run: pip install ruff
+      - name: Install package and static analysis tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[cli,server,safe-models,dev]" mypy
 
       - name: Lint with ruff
-        run: ruff check . --select E,W,F --ignore E501
+        run: ruff check src/ tests/ --select E,W,F,B,I --ignore E501
 
-  backend-test:
-    name: Backend — Unit Tests
+      - name: Check formatting with ruff
+        run: ruff format --check src/ tests/
+
+      - name: Type check with mypy
+        run: mypy src/ --ignore-missing-imports --show-error-codes
+
+  core-test:
+    name: Core, CLI, Policy, Package & Server — Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: backend-lint
-    defaults:
-      run:
-        working-directory: backend
+    needs: core-lint
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Cache pip
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
-          restore-keys: ${{ runner.os }}-pip-
+          key: ${{ runner.os }}-py${{ matrix.python-version }}-pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: ${{ runner.os }}-py${{ matrix.python-version }}-pip-
 
-      - name: Install dependencies
+      - name: Install Sydrel (core + cli + server + safe-models + dev)
+        run: pip install -e ".[cli,server,safe-models,dev]"
+
+      - name: Run unit tests
         run: |
-          pip install fastapi uvicorn sqlalchemy pydantic pytest httpx
+          pytest tests/test_core_engine.py tests/test_policy_diagnosis_remediation.py tests/test_sdk_and_cli.py tests/test_ci_gate_integration.py tests/test_nullable_probabilities.py -v --tb=short
 
-      - name: Run tests
+      - name: Run server & security integration tests
         env:
-          DATABASE_URL: sqlite:///./test.db
-          SECRET_KEY: test-secret-key
+          SYDREL_ENV: test
+          SYDREL_SECRET_KEY: ci-test-secret-key-at-least-32-bytes-long
+          DATABASE_URL: sqlite:///./test_ci.db
         run: |
-          pytest tests/ -v --tb=short || echo "No tests found — skipping"
+          pytest tests/test_api.py tests/test_security_and_alerts.py -v --tb=short
+          PYTHONPATH=backend pytest backend/tests/ -v --tb=short
 
-  # ── Frontend ───────────────────────────────────────────────────────────────
-  frontend-lint:
-    name: Frontend — Lint (ESLint)
+      - name: Build wheel & sdist and run clean-env CLI smoke tests
+        env:
+          MATRIX_PY: ${{ matrix.python-version }}
+        run: |
+          python -m build
+          WHEEL_PATH="$(ls dist/sydrel-*.whl)"
+          SMOKE_VENV="${RUNNER_TEMP}/sydrel-dist-smoke-${MATRIX_PY}"
+          rm -rf "${SMOKE_VENV}"
+          python -m venv "${SMOKE_VENV}"
+          "${SMOKE_VENV}/bin/pip" install --upgrade pip
+          "${SMOKE_VENV}/bin/pip" install "${WHEEL_PATH}[cli]"
+          "${SMOKE_VENV}/bin/python" -c "import sydrel; print('sydrel version:', sydrel.__version__)"
+          "${SMOKE_VENV}/bin/sydrel" --help >/dev/null
+          "${SMOKE_VENV}/bin/sydrel" version
+
+          SMOKE_DIR="${RUNNER_TEMP}/sydrel-smoke-work-${MATRIX_PY}"
+          rm -rf "${SMOKE_DIR}"
+          mkdir -p "${SMOKE_DIR}"
+          cd "${SMOKE_DIR}"
+          "${SMOKE_VENV}/bin/python" - <<'PY'
+          import pandas as pd
+          ref = pd.DataFrame({
+              "x": [1.0, 2.0, 3.0, 4.0, 5.0] * 20,
+              "prediction": [0, 1] * 50,
+              "target": [0, 1] * 50,
+              "confidence": [0.9] * 100,
+          })
+          bad = pd.DataFrame({
+              "x": [100.0, 200.0, None, 300.0, 400.0] * 20,
+              "prediction": [1] * 100,
+              "target": [0] * 100,
+              "confidence": [0.35] * 100,
+          })
+          ref.to_csv("ref.csv", index=False)
+          ref.to_csv("pass_cur.csv", index=False)
+          bad.to_csv("fail_cur.csv", index=False)
+          PY
+
+          "${SMOKE_VENV}/bin/sydrel" init --out sydrel.yaml
+          "${SMOKE_VENV}/bin/sydrel" policy-validate sydrel.yaml
+          "${SMOKE_VENV}/bin/sydrel" profile ref.csv --out ref_profile.json
+          "${SMOKE_VENV}/bin/sydrel" check pass_cur.csv --reference ref_profile.json --policy sydrel.yaml --pred-col prediction --target-col target --conf-col confidence
+
+          set +e
+          "${SMOKE_VENV}/bin/sydrel" check fail_cur.csv --reference ref_profile.json --policy sydrel.yaml --pred-col prediction --target-col target --conf-col confidence
+          FAIL_EXIT=$?
+          set -e
+          if [[ "${FAIL_EXIT}" -ne 1 ]]; then
+            echo "::error::Expected failing reliability gate to exit 1, got ${FAIL_EXIT}."
+            exit 1
+          fi
+          "${SMOKE_VENV}/bin/sydrel" diagnose fail_cur.csv --reference ref_profile.json --pred-col prediction --target-col target --conf-col confidence
+
+  gate-verification:
+    name: External Repo Gate Verification (Pass & Fail Blocking)
     runs-on: ubuntu-latest
+    needs: core-lint
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Prepare isolated external dataset fixtures (outside repository root)
+        run: |
+          EXT_DIR="${RUNNER_TEMP}/external-ml-repo"
+          rm -rf "${EXT_DIR}"
+          mkdir -p "${EXT_DIR}"
+          python3 - <<'PY'
+          import csv, os, pathlib
+          ext = pathlib.Path(os.environ["RUNNER_TEMP"]) / "external-ml-repo"
+          with (ext / "ref.csv").open("w", newline="", encoding="utf-8") as f:
+              w = csv.writer(f)
+              w.writerow(["income", "credit_score"])
+              for i in range(100):
+                  w.writerow([50000 + (i % 10) * 1000, 680 + (i % 5) * 10])
+          with (ext / "pass_batch.csv").open("w", newline="", encoding="utf-8") as f:
+              w = csv.writer(f)
+              w.writerow(["income", "credit_score", "prediction", "target", "confidence"])
+              for i in range(100):
+                  w.writerow([50000 + (i % 10) * 1000, 680 + (i % 5) * 10, i % 2, i % 2, 0.9])
+          with (ext / "fail_batch.csv").open("w", newline="", encoding="utf-8") as f:
+              w = csv.writer(f)
+              w.writerow(["income", "credit_score", "prediction", "target", "confidence"])
+              for i in range(100):
+                  w.writerow(["", 1200 + i, 1, 0, 0.3])
+          (ext / "policy.yaml").write_text(
+              "name: external-ci-policy\nversion: '1.0'\nhealth:\n  min_score_warn: 75\n  min_score_fail: 55\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Run Sydrel Gate — Passing Batch
+        id: gate_pass
+        uses: ./.github/actions/sydrel-gate
+        with:
+          current-file: ${{ runner.temp }}/external-ml-repo/pass_batch.csv
+          reference: ${{ runner.temp }}/external-ml-repo/ref.csv
+          policy: ${{ runner.temp }}/external-ml-repo/policy.yaml
+          pred-col: prediction
+          target-col: target
+          conf-col: confidence
+          artifact-name: sydrel-gate-pass-report
+
+      - name: Verify passing gate outputs
+        env:
+          PASS_STATUS: ${{ steps.gate_pass.outputs.gate-status }}
+          PASS_EXIT: ${{ steps.gate_pass.outputs.gate-exit-code }}
+        run: |
+          test "${PASS_STATUS}" = "pass"
+          test "${PASS_EXIT}" = "0"
+
+      - name: Run Sydrel Gate — Failing Batch (Expected Blocking Exit 1)
+        id: gate_fail
+        continue-on-error: true
+        uses: ./.github/actions/sydrel-gate
+        with:
+          current-file: ${{ runner.temp }}/external-ml-repo/fail_batch.csv
+          reference: ${{ runner.temp }}/external-ml-repo/ref.csv
+          policy: ${{ runner.temp }}/external-ml-repo/policy.yaml
+          pred-col: prediction
+          target-col: target
+          conf-col: confidence
+          artifact-name: sydrel-gate-fail-report
+
+      - name: Verify failing gate triggers non-zero exit (blocks deployment)
+        env:
+          FAIL_OUTCOME: ${{ steps.gate_fail.outcome }}
+          FAIL_EXIT: ${{ steps.gate_fail.outputs.gate-exit-code }}
+          FAIL_STATUS: ${{ steps.gate_fail.outputs.gate-status }}
+        run: |
+          if [[ "${FAIL_OUTCOME}" != "failure" ]]; then
+            echo "::error::Failing reliability batch did not fail the gate step!"
+            exit 1
+          fi
+          test "${FAIL_EXIT}" = "1"
+          test "${FAIL_STATUS}" = "fail"
+
+  frontend-build:
+    name: Frontend — Reproducible Install, Typecheck, Build, Test & Audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: frontend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20"
-          cache: "npm"
+          node-version: "24"
+          cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
+      - name: Install reproducible dependencies
         run: npm ci
 
-      - name: Run ESLint
-        run: npm run lint -- --max-warnings=0 || true
+      - name: TypeScript typecheck
+        run: npm run typecheck
 
-  # ── Security ───────────────────────────────────────────────────────────────
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run frontend integration tests
+        run: npm test
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=critical
+
   security-scan:
-    name: Security — Dependency Audit
+    name: Security — Python Dependency Audit
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
-      - name: Install pip-audit
-        run: pip install pip-audit
+      - name: Install Sydrel and pip-audit
+        run: |
+          python -m pip install --upgrade "setuptools>=84.1.0"
+          pip install -e ".[cli,server,dev]"
 
-      - name: Audit backend dependencies
-        run: pip-audit -r backend/requirements.txt --skip-editable || true
+      - name: Audit installed dependencies
+        run: pip-audit
+
+  deploy-gate-check:
+    name: Deployment Eligibility Gate
+    runs-on: ubuntu-latest
+    needs: [core-lint, core-test, gate-verification, frontend-build, security-scan]
+    permissions:
+      contents: read
+    steps:
+      - name: Confirm all reliability and security gates passed
+        run: echo "All CI, security, build, and reliability gates passed; deployment permitted."

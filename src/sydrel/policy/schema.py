@@ -1,0 +1,77 @@
+"""Declarative reliability policy schema (YAML/JSON/Python)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class PolicyRule(BaseModel):
+    """Custom declarative rule evaluated against flattened report metrics."""
+
+    id: str
+    metric: str
+    operator: Literal["lt", "lte", "gt", "gte", "eq"]
+    threshold: float
+    action: Literal["warn", "fail"] = "fail"
+    description: str = ""
+    enabled: bool = True
+
+
+class HealthPolicyConfig(BaseModel):
+    min_score_warn: float = 80.0
+    min_score_fail: float = 50.0
+
+
+class DriftPolicyConfig(BaseModel):
+    max_drift_score_warn: float = 0.20
+    max_drift_score_fail: float = 0.50
+    max_feature_psi_warn: float = 0.15
+    max_feature_psi_fail: float = 0.30
+
+
+class QualityPolicyConfig(BaseModel):
+    require_valid_schema: bool = True
+    max_failure_score_warn: float = 0.10
+    max_failure_score_fail: float = 0.30
+
+
+class PerformancePolicyConfig(BaseModel):
+    min_avg_confidence_warn: float = 0.65
+    min_avg_confidence_fail: float = 0.50
+    min_accuracy_fail: float | None = None
+    max_accuracy_drop_fail: float | None = 0.05
+    max_ece_warn: float | None = 0.10
+
+
+class ReliabilityPolicy(BaseModel):
+    """Top-level Sydrel reliability policy specification."""
+
+    model_config = ConfigDict(protected_namespaces=())
+
+    version: str = "1.0"
+    name: str = "default-reliability-policy"
+    description: str = "Default ML reliability SLOs and CI gate thresholds."
+    model_name: str | None = None
+    health: HealthPolicyConfig = Field(default_factory=HealthPolicyConfig)
+    drift: DriftPolicyConfig = Field(default_factory=DriftPolicyConfig)
+    quality: QualityPolicyConfig = Field(default_factory=QualityPolicyConfig)
+    performance: PerformancePolicyConfig = Field(default_factory=PerformancePolicyConfig)
+    custom_rules: list[PolicyRule] = Field(default_factory=list)
+
+    def to_yaml(self) -> str:
+        return yaml.safe_dump(self.model_dump(mode="json"), sort_keys=False)
+
+    @classmethod
+    def from_yaml(cls, source: str | Path) -> ReliabilityPolicy:
+        if isinstance(source, Path) or (
+            isinstance(source, str) and "\n" not in source and Path(source).exists()
+        ):
+            raw = Path(source).read_text(encoding="utf-8")
+        else:
+            raw = str(source)
+        data = yaml.safe_load(raw) or {}
+        return cls.model_validate(data)

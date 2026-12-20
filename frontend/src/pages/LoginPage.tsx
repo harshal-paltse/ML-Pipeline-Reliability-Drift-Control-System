@@ -1,126 +1,209 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { loginUser, registerUser } from '../hooks/useApi'
+import sydrelLogo from '../assets/sydrel-logo.png'
+import { bootstrapAdmin, extractApiError, loginUser, registerUser } from '../hooks/useApi'
 import { useAuth } from '../hooks/useAuth'
 
-export default function LoginPage() {
-  const [mode, setMode]       = useState<'login' | 'register'>('login')
-  const [form, setForm]       = useState({ username: '', email: '', password: '', role: 'analyst' })
-  const [loading, setLoading] = useState(false)
-  const [error, setError]     = useState<string | null>(null)
-  const { login }             = useAuth()
-  const navigate              = useNavigate()
+type AuthMode = 'login' | 'register' | 'bootstrap'
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+export default function LoginPage() {
+  const [mode, setMode] = useState<AuthMode>('login')
+  const [form, setForm] = useState({
+    username: '',
+    email: '',
+    password: '',
+    bootstrapToken: '',
+  })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const { login } = useAuth()
+  const navigate = useNavigate()
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(f => ({ ...f, [e.target.name]: e.target.value }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true); setError(null)
+    setLoading(true)
+    setError(null)
     try {
-      const res = mode === 'login'
-        ? await loginUser({ username: form.username, password: form.password })
-        : await registerUser(form)
-      login(res.access_token, { id: res.user_id, username: res.username,
-        role: res.role, email: form.email, is_active: true,
-        created_at: new Date().toISOString(), last_login: null })
-      navigate('/')
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Authentication failed.')
+      let res
+      if (mode === 'login') {
+        res = await loginUser({ username: form.username, password: form.password })
+      } else if (mode === 'register') {
+        res = await registerUser({
+          username: form.username,
+          email: form.email,
+          password: form.password,
+        })
+      } else {
+        res = await bootstrapAdmin(
+          { username: form.username, email: form.email, password: form.password },
+          form.bootstrapToken,
+        )
+      }
+      login(res.access_token, {
+        id: res.user_id,
+        username: res.username,
+        role: res.role,
+        email: form.email,
+        is_active: true,
+      })
+      navigate('/dashboard')
+    } catch (err) {
+      setError(extractApiError(err, 'Authentication failed.'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-surface flex items-center justify-center px-4">
+    <div className="min-h-screen bg-surface flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-accent rounded-2xl mb-4 shadow-lg">
-            <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-bold text-text">ML Drift Control</h1>
-          <p className="text-subtext text-sm mt-1">Credit Risk Prediction Platform</p>
+        <div className="text-center mb-6">
+          <img
+            src={sydrelLogo}
+            alt="Sydrel"
+            className="h-14 mx-auto mb-3 object-contain"
+          />
+          <p className="text-subtext text-sm">The Reliability Layer for AI</p>
         </div>
 
         <div className="card p-8">
-          {/* Tab switcher */}
-          <div className="flex bg-surface rounded-lg p-1 mb-6">
-            {(['login', 'register'] as const).map(m => (
-              <button key={m} onClick={() => { setMode(m); setError(null) }}
-                className={`flex-1 py-2 text-sm font-medium rounded-md transition-all capitalize ${
-                  mode === m ? 'bg-white text-text shadow-sm' : 'text-subtext hover:text-text'
-                }`}>
-                {m === 'login' ? 'Sign In' : 'Create Account'}
+          <div className="flex bg-surface rounded-lg p-1 mb-6 gap-1">
+            {(
+              [
+                { id: 'login', label: 'Sign In' },
+                { id: 'register', label: 'Register' },
+                { id: 'bootstrap', label: 'Admin Setup' },
+              ] as const
+            ).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setMode(tab.id)
+                  setError(null)
+                }}
+                className={`flex-1 py-2 text-xs font-medium rounded-md transition-all ${
+                  mode === tab.id ? 'bg-white text-text shadow-sm' : 'text-subtext hover:text-text'
+                }`}
+              >
+                {tab.label}
               </button>
             ))}
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
-              <label className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="auth-username"
+                className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5"
+              >
                 Username
               </label>
-              <input name="username" value={form.username} onChange={handleChange} required
+              <input
+                id="auth-username"
+                name="username"
+                value={form.username}
+                onChange={handleChange}
+                required
+                minLength={3}
                 placeholder="Enter username"
-                className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white" />
+                className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white"
+              />
             </div>
 
-            {mode === 'register' && (
+            {mode !== 'login' && (
               <div>
-                <label className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5">
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5"
+                >
                   Email
                 </label>
-                <input name="email" type="email" value={form.email} onChange={handleChange} required
+                <input
+                  id="auth-email"
+                  name="email"
+                  type="email"
+                  value={form.email}
+                  onChange={handleChange}
+                  required
                   placeholder="you@example.com"
-                  className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white" />
+                  className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white"
+                />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="auth-password"
+                className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5"
+              >
                 Password
               </label>
-              <input name="password" type="password" value={form.password} onChange={handleChange} required
-                placeholder="••••••••"
-                className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white" />
+              <input
+                id="auth-password"
+                name="password"
+                type="password"
+                value={form.password}
+                onChange={handleChange}
+                required
+                minLength={mode === 'bootstrap' ? 12 : mode === 'register' ? 8 : 1}
+                placeholder={
+                  mode === 'bootstrap'
+                    ? 'Minimum 12 characters'
+                    : mode === 'register'
+                      ? 'Minimum 8 characters'
+                      : 'Enter password'
+                }
+                className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white"
+              />
             </div>
 
-            {mode === 'register' && (
+            {mode === 'bootstrap' && (
               <div>
-                <label className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5">
-                  Role
+                <label
+                  htmlFor="auth-bootstrap-token"
+                  className="block text-xs font-semibold text-subtext uppercase tracking-wider mb-1.5"
+                >
+                  Bootstrap Token (X-Bootstrap-Token)
                 </label>
-                <select name="role" value={form.role} onChange={handleChange}
-                  className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white">
-                  <option value="analyst">Analyst</option>
-                  <option value="viewer">Viewer</option>
-                  <option value="admin">Admin</option>
-                </select>
+                <input
+                  id="auth-bootstrap-token"
+                  name="bootstrapToken"
+                  type="password"
+                  value={form.bootstrapToken}
+                  onChange={handleChange}
+                  required
+                  placeholder="SYDREL_ADMIN_BOOTSTRAP_TOKEN"
+                  className="w-full border border-border rounded-lg px-3 py-2.5 text-sm text-text bg-white"
+                />
+                <p className="text-xs text-subtext mt-1">
+                  One-time initial admin setup; public registration always creates analyst accounts.
+                </p>
               </div>
             )}
 
             {error && (
-              <div className="bg-red-50 border border-red-200 text-danger text-sm rounded-lg px-3 py-2.5">
+              <div
+                role="alert"
+                className="bg-red-50 border border-red-200 text-danger text-sm rounded-lg px-3 py-2.5"
+              >
                 {error}
               </div>
             )}
 
-            <button type="submit" disabled={loading}
-              className="btn-primary py-2.5 text-sm mt-1">
-              {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+            <button type="submit" disabled={loading} className="btn-primary py-2.5 text-sm mt-1">
+              {loading
+                ? 'Please wait...'
+                : mode === 'login'
+                  ? 'Sign In'
+                  : mode === 'register'
+                    ? 'Create Analyst Account'
+                    : 'Bootstrap Admin'}
             </button>
           </form>
-
-          {mode === 'login' && (
-            <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-lg text-xs text-subtext">
-              <span className="font-semibold text-accent">Default admin:</span> admin / admin123
-            </div>
-          )}
         </div>
       </div>
     </div>

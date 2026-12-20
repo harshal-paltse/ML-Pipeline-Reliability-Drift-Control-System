@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=84.1.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "sydrel"
 version = "0.2.0"
 description = "Sydrel: The Reliability Layer for AI — standalone ML drift, data quality, policy gating, incident diagnosis, and verified remediation."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [
     { name = "Harshal Paltse" },
@@ -17,7 +18,6 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -30,6 +30,12 @@ dependencies = [
     "pydantic>=2.5.0",
     "pyyaml>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/harshal-paltse/sydrel"
+Repository = "https://github.com/harshal-paltse/sydrel"
+Issues = "https://github.com/harshal-paltse/sydrel/issues"
+Changelog = "https://github.com/harshal-paltse/sydrel/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 cli = [

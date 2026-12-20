@@ -90,3 +90,5 @@ desktop.ini
 
 # ── Stray desktop folders accidentally included ───────────────────────────────
 Desktop/
+
+/dist-v020/

@@ -20,7 +20,7 @@ Target product interfaces (all sharing one core engine):
 5. **Framework & observability integrations** (`src/sydrel/adapters/`)
 6. **Optional centralized monitoring platform** (`src/sydrel/server/` FastAPI + SQLAlchemy, `frontend/` React + TypeScript)
 7. **Evidence-based incident diagnosis** (`DiagnosisEngine` correlating schema, quality, drift, confidence, calibration, and performance)
-8. **Human-approved, verified remediation** (`RemediationExecutor` with preconditions, dry-run, approval gates, post-checks, and automatic rollback)
+8. **Human-approved, verified remediation** (`RemediationExecutor` with strict environment separation across `sandbox`/`canary`/`production`, dry-run mode, verifiable human approval metadata, post-checks, audit logging, and isolated-sandbox-only rollback)
 
 ---
 
@@ -66,6 +66,11 @@ Target product interfaces (all sharing one core engine):
    - `SafeArtifactLoader` blocks pickle/joblib unless explicitly opted in (`allow_unsafe_pickle=True`) and supports SHA-256 verification and safer formats (`.skops`, `.json`).
    - API upload endpoints must reject `.pkl`/`.joblib` uploads and sanitize all filenames against path traversal (`Path(name).name` + `is_relative_to` + bounded streaming size).
 3. **Input Validation & Auth:** Validate all external inputs with Pydantic schemas. All mutating and sensitive server endpoints must enforce authentication (`Bearer` JWT or hashed `X-API-Key`) and role checks. Never allow self-registration as `admin`.
+4. **Production Remediation Governance:**
+   - Separate `sandbox`, `canary`, and `production` execution environments; any environment affecting live production traffic must be treated as `production`.
+   - Production model rollback, retraining, deployment, fallback, batch quarantine, and any production state mutation **must** require verifiable human authorization (`RemediationApproval` with approval ID, human approver identity, action, target environment, model name/version, timestamp, expiration, and cryptographic/verifier check). Never trust a caller-supplied `approved=True` boolean alone, and never reuse an approval across unrelated actions, environments, or models.
+   - Automatic rollback is permitted **only** inside genuinely isolated test or `sandbox` environments (`affects_live_traffic=False`). If verification fails in `production` or `canary`, stop execution, record the failure, and request explicit human rollback approval.
+   - If no trusted authorization mechanism is available, disable live production remediation execution while retaining recommendations (`plan()`) and `dry_run=True`.
 
 ---
 
@@ -96,12 +101,16 @@ For **every** engineering task, follow these steps in order:
 ## 7. Quick Reference Commands
 
 ```powershell
-# Run core, policy, diagnosis, remediation, SDK, and CLI tests
-$env:PYTHONPATH="src"; $env:PYTHONDONTWRITEBYTECODE="1"; python -m pytest tests/test_core_engine.py tests/test_policy_diagnosis_remediation.py tests/test_sdk_and_cli.py -v
+# Run unit & CLI/gate tests inside isolated .venv
+$env:PYTHONDONTWRITEBYTECODE="1"; .\.venv\Scripts\python.exe -m pytest tests/test_core_engine.py tests/test_policy_diagnosis_remediation.py tests/test_sdk_and_cli.py tests/test_ci_gate_integration.py -v
 
-# Run FastAPI server integration tests
-$env:PYTHONPATH="src"; $env:PYTHONDONTWRITEBYTECODE="1"; python -m pytest tests/test_api.py -v
+# Run FastAPI server, security & legacy backend integration tests
+$env:PYTHONDONTWRITEBYTECODE="1"; .\.venv\Scripts\python.exe -m pytest tests/test_api.py tests/test_security_and_alerts.py -v
+$env:PYTHONPATH="backend"; $env:PYTHONDONTWRITEBYTECODE="1"; .\.venv\Scripts\python.exe -m pytest backend/tests/ -v
 
 # Run CLI locally
-$env:PYTHONPATH="src"; python -m sydrel.cli --help
+.\.venv\Scripts\python.exe -m sydrel.cli --help
+
+# Run frontend checks
+Set-Location frontend; npm run typecheck; npm run build; npm test
 ```

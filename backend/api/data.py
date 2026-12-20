@@ -4,6 +4,7 @@ from database.connection import get_db
 from database.models import Dataset, InferenceLog
 import pandas as pd
 import os
+import uuid
 from datetime import datetime
 
 router = APIRouter()
@@ -15,12 +16,13 @@ async def upload_training_data(
     db: Session = Depends(get_db)
 ):
     """Upload training data as Parquet file"""
-    if not file.filename.endswith('.parquet'):
+    if not (file.filename or '').lower().endswith('.parquet'):
         raise HTTPException(status_code=400, detail="File must be Parquet format")
 
     # Save file
-    file_path = f"data/training/{dataset_name or file.filename}"
-    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    upload_dir = "data/training"
+    os.makedirs(upload_dir, exist_ok=True)
+    file_path = os.path.join(upload_dir, f"{uuid.uuid4().hex}.parquet")
 
     with open(file_path, "wb") as f:
         content = await file.read()

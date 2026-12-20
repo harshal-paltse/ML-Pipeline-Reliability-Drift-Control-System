@@ -73,5 +73,14 @@ class ReliabilityPolicy(BaseModel):
             raw = Path(source).read_text(encoding="utf-8")
         else:
             raw = str(source)
-        data = yaml.safe_load(raw) or {}
+        return cls.from_yaml_text(raw)
+
+    @classmethod
+    def from_yaml_text(cls, content: str) -> ReliabilityPolicy:
+        """Parse YAML content without accessing the filesystem."""
+        data = yaml.safe_load(content)
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            raise ValueError("Policy YAML must contain a mapping.")
         return cls.model_validate(data)

@@ -1,119 +1,109 @@
 """
-ML Model Service - Handles model loading and predictions
+Legacy ML Model Service — safe, pickle-free credit scoring wrapper.
+Never deserializes .pkl/.joblib files or creates artifacts on module import.
 """
-import pickle
-import os
-import numpy as np
+from __future__ import annotations
+
+import json
+import logging
+import math
+import sys
 from pathlib import Path
 from typing import Dict, Optional
-import joblib
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.preprocessing import StandardScaler
-import pandas as pd
+
+_SRC = Path(__file__).resolve().parents[2] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from sydrel.remediation import SafeArtifactLoader  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_PARAMS = {
+    "intercept": -3.5,
+    "age_coef": 0.015,
+    "age_offset": 30.0,
+    "income_coef": 0.000035,
+    "income_offset": 45000.0,
+    "credit_coef": 0.012,
+    "credit_offset": 600.0,
+}
+
 
 class ModelService:
-    def __init__(self, models_dir: str = "models"):
-        self.models_dir = Path(models_dir)
-        self.models_dir.mkdir(exist_ok=True)
-        self.model = None
-        self.scaler = None
-        self.model_path = self.models_dir / "credit_model.pkl"
-        self.scaler_path = self.models_dir / "scaler.pkl"
-        self._load_or_create_model()
-    
-    def _load_or_create_model(self):
-        """Load existing model or create a new one"""
-        if self.model_path.exists() and self.scaler_path.exists():
-            try:
-                self.model = joblib.load(self.model_path)
-                self.scaler = joblib.load(self.scaler_path)
-                print(f"✅ Loaded model from {self.model_path}")
-            except Exception as e:
-                print(f"⚠️ Error loading model: {e}. Creating new model...")
-                self._create_sample_model()
-        else:
-            print("📦 No model found. Creating sample model...")
-            self._create_sample_model()
-    
-    def _create_sample_model(self):
-        """Create a sample credit approval model"""
-        # Generate synthetic training data
-        np.random.seed(42)
-        n_samples = 1000
-        
-        # Features: age, income, credit_score
-        age = np.random.randint(18, 80, n_samples)
-        income = np.random.randint(20000, 150000, n_samples)
-        credit_score = np.random.randint(300, 850, n_samples)
-        
-        # Create target: approve if credit_score > 600 and income > 40000
-        target = ((credit_score > 600) & (income > 40000)).astype(int)
-        
-        # Add some noise
-        target = target ^ (np.random.random(n_samples) < 0.1).astype(int)
-        
-        X = np.column_stack([age, income, credit_score])
-        y = target
-        
-        # Scale features
-        self.scaler = StandardScaler()
-        X_scaled = self.scaler.fit_transform(X)
-        
-        # Train model
-        self.model = RandomForestClassifier(n_estimators=100, random_state=42)
-        self.model.fit(X_scaled, y)
-        
-        # Save model
-        joblib.dump(self.model, self.model_path)
-        joblib.dump(self.scaler, self.scaler_path)
-        print(f"✅ Created and saved model to {self.model_path}")
-    
+    """Safe, lazy credit scoring service backed by JSON parameters (no pickle/joblib)."""
+
+    def __init__(self, models_dir: Optional[str | Path] = None) -> None:
+        self.models_dir = Path(models_dir) if models_dir is not None else None
+        self.model_path = (self.models_dir / "credit_model.json") if self.models_dir else None
+        self._params: Dict[str, float] = dict(_DEFAULT_PARAMS)
+        self._loaded = False
+
+    def _ensure_loaded(self) -> None:
+        if self._loaded:
+            return
+        if self.model_path is not None and self.model_path.exists():
+            loaded = SafeArtifactLoader().load(self.model_path)
+            if isinstance(loaded, dict):
+                self._params.update({k: float(v) for k, v in loaded.items()})
+                logger.info("Loaded safe JSON model parameters from %s.", self.model_path)
+        self._loaded = True
+
+    def save_safe_params(self, target_dir: str | Path) -> Path:
+        """Persist JSON model parameters safely (no pickle/joblib)."""
+        out_dir = Path(target_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / "credit_model.json"
+        out_path.write_text(json.dumps(self._params, indent=2), encoding="utf-8")
+        return out_path
+
     def predict(self, age: float, income: float, credit_score: float) -> Dict:
         """
-        Make prediction on user input
-        
-        Returns:
-            {
-                "prediction": "Approved" or "Rejected",
-                "confidence": float (0-1),
-                "probability": {"approved": float, "rejected": float}
-            }
+        Make a deterministic prediction on user input without unsafe deserialization.
         """
-        if self.model is None or self.scaler is None:
-            raise RuntimeError("Model not loaded")
-        
-        # Prepare input
-        X = np.array([[age, income, credit_score]])
-        X_scaled = self.scaler.transform(X)
-        
-        # Get prediction probabilities
-        probabilities = self.model.predict_proba(X_scaled)[0]
-        
-        # Get prediction
-        prediction_class = self.model.predict(X_scaled)[0]
-        
-        # Calculate confidence (max probability)
-        confidence = float(np.max(probabilities))
-        
-        # Map class to label
-        prediction_label = "Approved" if prediction_class == 1 else "Rejected"
-        
+        self._ensure_loaded()
+        p = self._params
+        logit = (
+            p["intercept"]
+            + p["age_coef"] * (float(age) - p["age_offset"])
+            + p["income_coef"] * (float(income) - p["income_offset"])
+            + p["credit_coef"] * (float(credit_score) - p["credit_offset"])
+        )
+        prob_approved = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, logit))))
+        prob_rejected = 1.0 - prob_approved
+        prediction_label = "Approved" if prob_approved >= 0.5 else "Rejected"
+        confidence = float(max(prob_approved, prob_rejected))
         return {
             "prediction": prediction_label,
             "confidence": confidence,
             "probability": {
-                "approved": float(probabilities[1]),
-                "rejected": float(probabilities[0])
-            }
-        }
-    
-    def get_model_info(self) -> Dict:
-        """Get information about the current model"""
-        return {
-            "model_path": str(self.model_path),
-            "model_exists": self.model_path.exists(),
-            "model_loaded": self.model is not None
+                "approved": float(prob_approved),
+                "rejected": float(prob_rejected),
+            },
         }
 
-# Global model service instance
-model_service = ModelService()
+    def get_model_info(self) -> Dict:
+        """Get information about the current safe model configuration."""
+        return {
+            "model_path": str(self.model_path) if self.model_path else "in-memory-json-params",
+            "model_exists": bool(self.model_path and self.model_path.exists()),
+            "model_loaded": self._loaded,
+            "format": "json",
+        }
+
+
+_model_service: Optional[ModelService] = None
+
+
+def get_model_service() -> ModelService:
+    """Lazy singleton accessor (avoids import-time I/O)."""
+    global _model_service
+    if _model_service is None:
+        _model_service = ModelService()
+    return _model_service
+
+
+def __getattr__(name: str):
+    if name == "model_service":
+        return get_model_service()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

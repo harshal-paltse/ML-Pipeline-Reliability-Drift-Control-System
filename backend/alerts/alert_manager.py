@@ -1,103 +1,100 @@
-import smtplib
+"""
+AlertManager — adapter delegating notification delivery to `sydrel.adapters.alerts.AlertDispatcher`
+and enforcing `sydrel.remediation.RemediationExecutor` authorization governance.
+"""
+from __future__ import annotations
+
 import logging
-import os
-import requests
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+import sys
+from pathlib import Path
 from typing import Any, Dict, List
+
+_SRC = Path(__file__).resolve().parents[2] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from sydrel.adapters.alerts import AlertDispatcher  # noqa: E402
+from sydrel.remediation import (  # noqa: E402
+    ExecutionEnvironment,
+    RemediationActionType,
+    RemediationApproval,
+    RemediationExecutor,
+    RemediationPlan,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class AlertManager:
-    """Dispatches alerts via email and Slack, and triggers automated responses."""
+    """Dispatches alerts safely via AlertDispatcher and gates remediations via RemediationExecutor."""
 
     def __init__(self) -> None:
-        self.email_config = {
-            "smtp_server": os.getenv("SMTP_SERVER", "smtp.gmail.com"),
-            "smtp_port": int(os.getenv("SMTP_PORT", 587)),
-            "username": os.getenv("EMAIL_USERNAME"),
-            "password": os.getenv("EMAIL_PASSWORD"),
-            "from_email": os.getenv("FROM_EMAIL"),
-        }
-        self.slack_webhook = os.getenv("SLACK_WEBHOOK_URL")
-        # Comma-separated list of alert recipients from env
-        self._recipients: List[str] = [
-            r.strip()
-            for r in os.getenv("ALERT_RECIPIENTS", "").split(",")
-            if r.strip()
-        ]
+        self._dispatcher = AlertDispatcher()
+        self._remediation = RemediationExecutor()
 
     def send_email_alert(self, subject: str, message: str, recipients: List[str]) -> bool:
-        """Send an HTML email alert to the given recipients."""
         if not recipients:
-            logger.warning("send_email_alert called with empty recipients list — skipping.")
             return False
-        if not self.email_config["username"] or not self.email_config["password"]:
-            logger.warning("Email credentials not configured — skipping email alert.")
-            return False
-        try:
-            msg = MIMEMultipart()
-            msg["From"] = self.email_config["from_email"]
-            msg["To"] = ", ".join(recipients)
-            msg["Subject"] = subject
-            msg.attach(MIMEText(message, "html"))
-
-            with smtplib.SMTP(self.email_config["smtp_server"], self.email_config["smtp_port"]) as server:
-                server.starttls()
-                server.login(self.email_config["username"], self.email_config["password"])
-                server.sendmail(self.email_config["from_email"], recipients, msg.as_string())
-
-            logger.info("Email alert sent to %s", recipients)
-            return True
-        except Exception:
-            logger.exception("Failed to send email alert.")
-            return False
+        self._dispatcher.recipients = recipients
+        return self._dispatcher.send_email(subject, message)
 
     def send_slack_alert(self, message: str, channel: str = "#ml-alerts") -> bool:
-        """Post an alert to Slack via an incoming webhook."""
-        if not self.slack_webhook:
-            logger.debug("SLACK_WEBHOOK_URL not set — skipping Slack alert.")
+        if not self._dispatcher.slack_webhook_url:
             return False
-        try:
-            payload = {
-                "channel": channel,
-                "text": message,
-                "username": "ML Monitor",
-                "icon_emoji": ":warning:",
-            }
-            response = requests.post(self.slack_webhook, json=payload, timeout=10)
-            response.raise_for_status()
-            logger.info("Slack alert sent to %s.", channel)
-            return True
-        except Exception:
-            logger.exception("Failed to send Slack alert.")
-            return False
+        return self._dispatcher.send_webhook(
+            self._dispatcher.slack_webhook_url,
+            {"channel": channel, "text": message, "username": "Sydrel"},
+        )
 
-    def trigger_rollback(self, model_id: int) -> bool:
-        """Trigger automatic model rollback (extend to call orchestration API)."""
-        logger.warning("Triggering rollback for model_id=%s", model_id)
-        return True
+    def trigger_rollback(
+        self,
+        model_id: int,
+        *,
+        model_name: str = "default",
+        model_version: str = "v1",
+        approval: RemediationApproval | None = None,
+    ) -> bool:
+        """Production rollback requires explicit verifiable human authorization (never auto-runs)."""
+        plan = RemediationPlan(
+            model_name=model_name,
+            model_version=model_version,
+            environment=ExecutionEnvironment.PRODUCTION,
+            affects_live_traffic=True,
+            incident_summary=f"Rollback requested for model_id={model_id}",
+            recommended_action=RemediationActionType.ROLLBACK_MODEL,
+        )
+        res = self._remediation.execute(plan, dry_run=False, approval=approval)
+        logger.warning("Rollback request for model_id=%s -> status=%s", model_id, res.status)
+        return res.status == "verified"
 
-    def trigger_retraining(self, model_name: str) -> bool:
-        """Trigger retraining pipeline (extend to call Airflow/Kubernetes)."""
-        logger.warning("Triggering retraining for model=%s", model_name)
-        return True
+    def trigger_retraining(
+        self,
+        model_name: str,
+        *,
+        model_version: str = "v1",
+        approval: RemediationApproval | None = None,
+    ) -> bool:
+        """Production retraining requires explicit verifiable human authorization (never auto-runs)."""
+        plan = RemediationPlan(
+            model_name=model_name,
+            model_version=model_version,
+            environment=ExecutionEnvironment.PRODUCTION,
+            affects_live_traffic=True,
+            incident_summary=f"Retraining requested for model={model_name}",
+            recommended_action=RemediationActionType.TRIGGER_RETRAINING,
+        )
+        res = self._remediation.execute(plan, dry_run=False, approval=approval)
+        logger.warning("Retraining request for model=%s -> status=%s", model_name, res.status)
+        return res.status == "verified"
 
     def handle_alert(self, alert_type: str, severity: str, details: Dict[str, Any]) -> None:
-        """Route an alert to the appropriate notification channels and automated actions."""
-        message = f"🚨 *{severity.upper()} ALERT — {alert_type}*\n\n{details}"
-        logger.info("Handling alert: type=%s severity=%s", alert_type, severity)
-
-        if severity in ("high", "critical"):
-            recipients = self._recipients or []
-            self.send_email_alert(f"ML Monitor: {alert_type} Alert", message, recipients)
-            self.send_slack_alert(message)
-
-        if alert_type == "drift" and severity == "critical":
-            self.trigger_rollback(details.get("model_id", 0))
-        elif alert_type == "performance" and severity == "critical":
-            self.trigger_retraining(details.get("model_name", "unknown"))
+        """Dispatch notifications with deduplication; never auto-mutate production models."""
+        self._dispatcher.dispatch(
+            alert_type=alert_type,
+            severity=severity,
+            message=f"{alert_type} ({severity})",
+            details=details,
+        )
 
 
 alert_manager = AlertManager()

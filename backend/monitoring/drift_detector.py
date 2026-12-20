@@ -1,61 +1,51 @@
-try:
-    from evidently import ColumnMapping
-    from evidently.report import Report
-    from evidently.metrics import ColumnDriftMetric, DatasetDriftMetric
-    EVIDENTLY_AVAILABLE = True
-except ImportError:
-    EVIDENTLY_AVAILABLE = False
-    print("Warning: Evidently AI not available (likely due to litestar/multipart conflict). Drift detection will be disabled.")
-import pandas as pd
-import numpy as np
+"""
+Drift Detector — thin adapter delegating to `sydrel.adapters.evidently_adapter` and `sydrel.drift`.
+"""
+from __future__ import annotations
+
+import logging
+import sys
 from pathlib import Path
 
-def detect_data_drift(reference_path: str = "data/training/reference.parquet",
-                     current_path: str = "data/inference/current.parquet"):
-    """
-    Detect data drift using Evidently
-    """
+_SRC = Path(__file__).resolve().parents[2] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 
+from sydrel.adapters.evidently_adapter import is_evidently_available, run_evidently_drift  # noqa: E402
+from sydrel.adapters.io import load_dataframe  # noqa: E402
+from sydrel.drift import detect_drift  # noqa: E402
+
+logger = logging.getLogger(__name__)
+EVIDENTLY_AVAILABLE = is_evidently_available()
+
+
+def detect_data_drift(
+    reference_path: str = "data/training/reference.parquet",
+    current_path: str = "data/inference/current.parquet",
+):
+    """Detect data drift using Evidently adapter when enabled, or core Sydrel drift engine."""
     if not EVIDENTLY_AVAILABLE:
         return {"drift_detected": False, "dataset_drift": 0.0, "message": "Evidently AI not installed"}
-    
+
     try:
-        # Load reference and current data
-        reference_data = pd.read_parquet(reference_path)
-        current_data = pd.read_parquet(current_path)
-
-        # Define column mapping
-        column_mapping = ColumnMapping()
-        column_mapping.target = 'target'  # Adjust based on your data
-        column_mapping.prediction = None
-        column_mapping.numerical_features = reference_data.select_dtypes(include=[np.number]).columns.tolist()
-        column_mapping.categorical_features = reference_data.select_dtypes(include=['object']).columns.tolist()
-
-        # Create drift report — dynamically use all numerical columns
-        numerical_cols = column_mapping.numerical_features or []
-        metrics_list = [DatasetDriftMetric()] + [
-            ColumnDriftMetric(column_name=col) for col in numerical_cols[:10]  # cap at 10 columns
-        ]
-
-        report = Report(metrics=metrics_list)
-
-        report.run(reference_data=reference_data, current_data=current_data, column_mapping=column_mapping)
-
-        # Extract drift metrics
-        drift_results = {
-            'dataset_drift': report.as_dict()['metrics'][0]['result']['drift_share'],
-            'drift_detected': report.as_dict()['metrics'][0]['result']['dataset_drift'],
-            'column_drift': {}
-        }
-        # Add column-specific drift
-        for i, metric in enumerate(report.as_dict()['metrics'][1:], 1):
-            column_name = metric['metric_args']['column_name']
-            drift_results['column_drift'][column_name] = {
-                'drift_detected': metric['result']['drift_detected'],
-                'drift_score': metric['result']['drift_score']
+        reference_data = load_dataframe(reference_path)
+        current_data = load_dataframe(current_path)
+        ev_res = run_evidently_drift(reference_data, current_data, target_column="target")
+        if ev_res.get("available"):
+            return {
+                "dataset_drift": ev_res["dataset_drift"],
+                "drift_detected": ev_res["drift_detected"],
+                "column_drift": ev_res["column_drift"],
             }
-
-        return drift_results
-
-    except Exception as e:
-        return {"error": str(e), "drift_detected": False}
+        core_report = detect_drift(current_data, reference_data)
+        return {
+            "dataset_drift": core_report.drift_score,
+            "drift_detected": bool(core_report.drifted_features),
+            "column_drift": {
+                f.feature: {"drift_detected": f.is_drifted, "drift_score": f.statistic}
+                for f in core_report.features
+            },
+        }
+    except Exception as exc:
+        logger.warning("Drift check failed: %s", exc)
+        return {"error": str(exc), "drift_detected": False}

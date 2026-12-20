@@ -2,17 +2,21 @@
 Prediction API - Handles user predictions and batch processing
 Version: 1.1.0
 """
-from fastapi import APIRouter, File, UploadFile, HTTPException, Depends
-from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field
-from database.connection import get_db
-from database.models import InferenceLog, Model, Dataset
-from services.model_service import model_service
 from datetime import datetime
-import pandas as pd
-import numpy as np
-import joblib
+import logging
 from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
+import numpy as np
+import pandas as pd
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from database.connection import SessionLocal, get_db
+from database.models import Dataset, InferenceLog, Model
+from services.model_service import get_model_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -39,6 +43,7 @@ async def make_prediction(
     Receives user data (age, income, credit_score) and returns prediction
     """
     try:
+        model_service = get_model_service()
         # Get active model
         active_model = db.query(Model).filter(Model.is_active == 1).first()
         
@@ -103,8 +108,8 @@ async def batch_predict(request: BatchPredictionRequest):
     """
     Run batch predictions on uploaded dataset using uploaded model
     """
+    db = SessionLocal()
     try:
-        db = SessionLocal()
         
         # Get model and dataset
         model = db.query(Model).filter(Model.id == request.model_id).first()
@@ -132,6 +137,7 @@ async def batch_predict(request: BatchPredictionRequest):
         # Generate predictions
         predictions = []
         
+        model_service = get_model_service()
         for idx, row in df.iterrows():
             try:
                 # Use model_service for real predictions where possible
@@ -168,7 +174,7 @@ async def batch_predict(request: BatchPredictionRequest):
                 predictions.append(prediction_obj)
                 
             except Exception as e:
-                print(f"Error predicting for row {idx}: {str(e)}")
+                logger.warning("Error predicting for row %s: %s", idx, e)
                 continue
         
         db.commit()
@@ -187,16 +193,18 @@ async def batch_predict(request: BatchPredictionRequest):
             "low_risk_count": sum(1 for p in predictions if p["status"] == "Low Risk")
         }
         
-        db.close()
-        
         return {
             "predictions": predictions,
             "summary": summary,
             "message": "Batch predictions completed successfully!"
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        db.close()
 
 
 class ManualPredictionRequest(BaseModel):
@@ -221,6 +229,7 @@ async def manual_predict(
         raise HTTPException(status_code=404, detail="Model not found")
 
     try:
+        model_service = get_model_service()
         result = model_service.predict(
             age=float(request.amount % 60 + 20),       # derive approximate age proxy
             income=float(request.user_history * 1000),

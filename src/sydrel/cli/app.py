@@ -1,4 +1,5 @@
 """Typer + Rich CLI for Sydrel — The Reliability Layer for AI."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,9 +11,7 @@ try:
     from rich.panel import Panel
     from rich.table import Table
 except ImportError as exc:  # pragma: no cover
-    raise ImportError(
-        "CLI dependencies missing. Install with: pip install 'sydrel[cli]'"
-    ) from exc
+    raise ImportError("CLI dependencies missing. Install with: pip install 'sydrel[cli]'") from exc
 
 from sydrel import __version__
 from sydrel.adapters.io import load_dataframe
@@ -102,13 +101,17 @@ def version() -> None:
 
 @app.command()
 def init(
-    policy_out: Path = typer.Option(Path("sydrel.yaml"), "--out", "-o", help="Output policy YAML path."),
+    policy_out: Path = typer.Option(
+        Path("sydrel.yaml"), "--out", "-o", help="Output policy YAML path."
+    ),
     model_name: str = typer.Option("default-model", "--model-name", help="Model name for policy."),
     force: bool = typer.Option(False, "--force", help="Overwrite existing policy file."),
 ) -> None:
     """Create a starter sydrel.yaml reliability policy file."""
     if policy_out.exists() and not force:
-        console.print(f"[red]Refusing to overwrite existing {policy_out}. Pass --force to replace.[/red]")
+        console.print(
+            f"[red]Refusing to overwrite existing {policy_out}. Pass --force to replace.[/red]"
+        )
         raise typer.Exit(code=1)
 
     policy = ReliabilityPolicy(model_name=model_name)
@@ -120,7 +123,9 @@ def init(
 @app.command()
 def profile(
     reference_file: Path = typer.Argument(..., help="Reference dataset (.parquet, .csv, .json)."),
-    out: Path = typer.Option(Path("reference_profile.json"), "--out", "-o", help="Output profile JSON path."),
+    out: Path = typer.Option(
+        Path("reference_profile.json"), "--out", "-o", help="Output profile JSON path."
+    ),
     model_name: str = typer.Option("default", "--model-name"),
     model_version: str = typer.Option("v1", "--model-version"),
     target_col: Optional[str] = typer.Option(None, "--target-col"),
@@ -152,7 +157,9 @@ def policy_validate(
     except Exception as exc:
         console.print(f"[red]Invalid policy:[/red] {exc}")
         raise typer.Exit(code=1) from exc
-    console.print(f"[green]Policy '{pol.name}' (v{pol.version}) is valid ({len(pol.custom_rules)} custom rules).[/green]")
+    console.print(
+        f"[green]Policy '{pol.name}' (v{pol.version}) is valid ({len(pol.custom_rules)} custom rules).[/green]"
+    )
 
 
 def _extract_columns(
@@ -171,21 +178,43 @@ def _extract_columns(
 
 @app.command()
 def check(
-    current_file: Path = typer.Argument(..., help="Current production batch (.parquet, .csv, .json)."),
-    reference: Path = typer.Option(..., "--reference", "-r", help="Reference dataset or ReferenceProfile JSON."),
-    policy: Optional[Path] = typer.Option(None, "--policy", "-p", help="Optional sydrel.yaml policy file."),
-    pred_col: Optional[str] = typer.Option(None, "--pred-col", help="Prediction column name in current batch."),
-    target_col: Optional[str] = typer.Option(None, "--target-col", help="Ground-truth column name in current batch."),
-    conf_col: Optional[str] = typer.Option(None, "--conf-col", help="Confidence column name in current batch."),
-    prob_col: Optional[str] = typer.Option(None, "--prob-col", help="Positive-class probability column name."),
-    output_format: str = typer.Option("table", "--format", "-f", help="Output format: table | json | markdown"),
-    strict: bool = typer.Option(False, "--strict", help="Fail gate on warnings as well as failures."),
-    out_file: Optional[Path] = typer.Option(None, "--out-file", help="Optional file path to write report output."),
+    current_file: Path = typer.Argument(
+        ..., help="Current production batch (.parquet, .csv, .json)."
+    ),
+    reference: Path = typer.Option(
+        ..., "--reference", "-r", help="Reference dataset or ReferenceProfile JSON."
+    ),
+    policy: Optional[Path] = typer.Option(
+        None, "--policy", "-p", help="Optional sydrel.yaml policy file."
+    ),
+    pred_col: Optional[str] = typer.Option(
+        None, "--pred-col", help="Prediction column name in current batch."
+    ),
+    target_col: Optional[str] = typer.Option(
+        None, "--target-col", help="Ground-truth column name in current batch."
+    ),
+    conf_col: Optional[str] = typer.Option(
+        None, "--conf-col", help="Confidence column name in current batch."
+    ),
+    prob_col: Optional[str] = typer.Option(
+        None, "--prob-col", help="Positive-class probability column name."
+    ),
+    output_format: str = typer.Option(
+        "table", "--format", "-f", help="Output format: table | json | markdown"
+    ),
+    strict: bool = typer.Option(
+        False, "--strict", help="Fail gate on warnings as well as failures."
+    ),
+    out_file: Optional[Path] = typer.Option(
+        None, "--out-file", help="Optional file path to write report output."
+    ),
 ) -> None:
     """Run quality, drift, performance, and policy gate checks on a batch."""
     monitor = Monitor.from_files(reference, policy_path=policy)
     df_cur = load_dataframe(current_file)
-    y_pred, y_true, confs, y_prob = _extract_columns(df_cur, pred_col, target_col, conf_col, prob_col)
+    y_pred, y_true, confs, y_prob = _extract_columns(
+        df_cur, pred_col, target_col, conf_col, prob_col
+    )
 
     bundle = monitor.check(
         df_cur,
@@ -216,13 +245,21 @@ def check(
 
 @app.command()
 def diagnose(
-    current_file: Path = typer.Argument(..., help="Current production batch (.parquet, .csv, .json)."),
-    reference: Path = typer.Option(..., "--reference", "-r", help="Reference dataset or ReferenceProfile JSON."),
-    policy: Optional[Path] = typer.Option(None, "--policy", "-p", help="Optional sydrel.yaml policy file."),
+    current_file: Path = typer.Argument(
+        ..., help="Current production batch (.parquet, .csv, .json)."
+    ),
+    reference: Path = typer.Option(
+        ..., "--reference", "-r", help="Reference dataset or ReferenceProfile JSON."
+    ),
+    policy: Optional[Path] = typer.Option(
+        None, "--policy", "-p", help="Optional sydrel.yaml policy file."
+    ),
     pred_col: Optional[str] = typer.Option(None, "--pred-col"),
     target_col: Optional[str] = typer.Option(None, "--target-col"),
     conf_col: Optional[str] = typer.Option(None, "--conf-col"),
-    output_format: str = typer.Option("table", "--format", "-f", help="Output format: table | json"),
+    output_format: str = typer.Option(
+        "table", "--format", "-f", help="Output format: table | json"
+    ),
 ) -> None:
     """Run evidence-based incident diagnosis and generate a safe remediation plan."""
     monitor = Monitor.from_files(reference, policy_path=policy)
@@ -267,6 +304,7 @@ def serve(
     """Launch the optional FastAPI server (requires sydrel server extra)."""
     try:
         import uvicorn
+
         from sydrel.server.app import create_app  # noqa: F401
     except ImportError as exc:
         console.print(

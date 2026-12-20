@@ -1,4 +1,5 @@
 """Schema and data-quality validation for live feature batches."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -106,7 +107,11 @@ def _check_feature_quality(
                         ),
                     )
                 )
-    elif ref_profile.dtype == "categorical" and len(non_null) > 0 and ref_profile.category_proportions:
+    elif (
+        ref_profile.dtype == "categorical"
+        and len(non_null) > 0
+        and ref_profile.category_proportions
+    ):
         known = set(ref_profile.category_proportions.keys())
         unseen_rate = float((~non_null.astype(str).isin(known)).mean())
         if unseen_rate > config.unseen_category_rate_threshold:
@@ -185,9 +190,7 @@ def validate_batch_quality(
         issues.extend(feat_issues)
 
         # Critical/high issues mark feature as failed in composite score
-        has_failure = any(
-            i.severity in (Severity.CRITICAL, Severity.HIGH) for i in feat_issues
-        )
+        has_failure = any(i.severity in (Severity.CRITICAL, Severity.HIGH) for i in feat_issues)
         feature_failures[feat] = has_failure
         if any(i.issue_type == "dtype_mismatch" for i in feat_issues):
             schema_valid = False

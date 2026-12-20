@@ -1,4 +1,5 @@
 """Composite reliability health scoring."""
+
 from __future__ import annotations
 
 from typing import Sequence
@@ -79,9 +80,7 @@ def evaluate_health(
     quality_report = validate_batch_quality(
         current, reference=ref_profile, features=features, config=quality_config
     )
-    drift_report = detect_drift(
-        current, ref_profile, features=features, config=drift_config
-    )
+    drift_report = detect_drift(current, ref_profile, features=features, config=drift_config)
     perf_report = evaluate_performance(
         y_pred=y_pred,
         y_true=y_true,

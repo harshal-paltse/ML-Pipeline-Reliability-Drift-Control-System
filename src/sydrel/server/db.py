@@ -1,4 +1,5 @@
 """Unified SQLAlchemy 2.0 database models and session management for optional server."""
+
 from __future__ import annotations
 
 import os
@@ -6,18 +7,25 @@ from datetime import datetime, timezone
 from typing import Generator
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     Float,
     ForeignKey,
     Index,
     Integer,
-    JSON,
     String,
     Text,
     create_engine,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
 
 
 def _utc_now() -> datetime:
@@ -50,7 +58,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    api_keys: Mapped[list["ApiKey"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    api_keys: Mapped[list["ApiKey"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class ApiKey(Base):
@@ -79,7 +89,9 @@ class MonitoredModel(Base):
     reference_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     policy_yaml: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
 
 
@@ -88,8 +100,12 @@ class InferenceEvent(Base):
     __table_args__ = (Index("ix_inference_model_ts", "model_id", "timestamp"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    model_id: Mapped[int] = mapped_column(ForeignKey("monitored_models.id", ondelete="CASCADE"), index=True)
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, index=True)
+    model_id: Mapped[int] = mapped_column(
+        ForeignKey("monitored_models.id", ondelete="CASCADE"), index=True
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, index=True
+    )
     features: Mapped[dict] = mapped_column(JSON)
     prediction: Mapped[dict | str | int | float] = mapped_column(JSON)
     actual: Mapped[dict | str | int | float | None] = mapped_column(JSON, nullable=True)
@@ -102,8 +118,12 @@ class ReliabilitySnapshot(Base):
     __table_args__ = (Index("ix_snapshot_model_ts", "model_id", "timestamp"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    model_id: Mapped[int] = mapped_column(ForeignKey("monitored_models.id", ondelete="CASCADE"), index=True)
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, index=True)
+    model_id: Mapped[int] = mapped_column(
+        ForeignKey("monitored_models.id", ondelete="CASCADE"), index=True
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, index=True
+    )
     health_score: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20))
     drift_score: Mapped[float] = mapped_column(Float)
@@ -118,7 +138,9 @@ class AlertRecord(Base):
     __table_args__ = (Index("ix_alerts_status_created", "status", "created_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    model_id: Mapped[int | None] = mapped_column(ForeignKey("monitored_models.id", ondelete="SET NULL"), nullable=True, index=True)
+    model_id: Mapped[int | None] = mapped_column(
+        ForeignKey("monitored_models.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     alert_type: Mapped[str] = mapped_column(String(64))
     severity: Mapped[str] = mapped_column(String(20))
     message: Mapped[str] = mapped_column(Text)

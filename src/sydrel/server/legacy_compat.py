@@ -2,6 +2,7 @@
 Deprecated legacy prediction compatibility router for `backend/main.py` shims.
 Uses pure-math logistic scoring (zero pickle/joblib deserialization) and requires auth.
 """
+
 from __future__ import annotations
 
 import math
@@ -28,7 +29,9 @@ class LegacyPredictionResponse(BaseModel):
     timestamp: datetime
 
 
-def score_credit_features(*, age: float, income: float, credit_score: float, loan_amount: float = 0.0) -> dict:
+def score_credit_features(
+    *, age: float, income: float, credit_score: float, loan_amount: float = 0.0
+) -> dict:
     """Deterministic, pickle-free credit scoring helper shared by compatibility routes."""
     logit = (
         -3.5

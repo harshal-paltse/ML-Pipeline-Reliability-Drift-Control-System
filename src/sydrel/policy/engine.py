@@ -1,4 +1,5 @@
 """Policy evaluation engine for runtime SLOs and CI/CD reliability gates."""
+
 from __future__ import annotations
 
 import operator as _op
@@ -7,7 +8,7 @@ from typing import Callable
 from pydantic import BaseModel, Field
 
 from sydrel.core.types import GateStatus, HealthReport
-from sydrel.policy.schema import PolicyRule, ReliabilityPolicy
+from sydrel.policy.schema import ReliabilityPolicy
 
 _OPERATORS: dict[str, Callable[[float, float], bool]] = {
     "lt": _op.lt,
@@ -281,7 +282,9 @@ class PolicyEngine:
             val = flat_metrics[rule.metric]
             passed = _OPERATORS[rule.operator](val, rule.threshold)
             desc = rule.description or f"{rule.metric} ({val:.4g}) {rule.operator} {rule.threshold}"
-            record(rule.id, rule.metric, val, rule.operator, rule.threshold, passed, rule.action, desc)
+            record(
+                rule.id, rule.metric, val, rule.operator, rule.threshold, passed, rule.action, desc
+            )
 
         failures = [e.message for e in evals if not e.passed and e.action == "fail"]
         warnings = [e.message for e in evals if not e.passed and e.action == "warn"]

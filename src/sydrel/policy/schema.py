@@ -1,4 +1,5 @@
 """Declarative reliability policy schema (YAML/JSON/Python)."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -66,7 +67,9 @@ class ReliabilityPolicy(BaseModel):
 
     @classmethod
     def from_yaml(cls, source: str | Path) -> ReliabilityPolicy:
-        if isinstance(source, Path) or (isinstance(source, str) and "\n" not in source and Path(source).exists()):
+        if isinstance(source, Path) or (
+            isinstance(source, str) and "\n" not in source and Path(source).exists()
+        ):
             raw = Path(source).read_text(encoding="utf-8")
         else:
             raw = str(source)

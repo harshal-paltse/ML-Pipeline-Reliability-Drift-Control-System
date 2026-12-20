@@ -1,4 +1,5 @@
 """Tests for policy engine, evidence-based diagnosis, and human-authorized remediation."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -126,7 +127,9 @@ def test_diagnosis_identifies_schema_corruption_covariate_and_concept_drift():
     assert d_schema.primary_cause.category == RootCauseCategory.SCHEMA_DRIFT
 
     # 2. Upstream data corruption (null spike)
-    null_spike = pd.DataFrame({"f1": [np.nan] * 90 + list(np.linspace(0, 1, 10)), "f2": np.linspace(80, 120, 100)})
+    null_spike = pd.DataFrame(
+        {"f1": [np.nan] * 90 + list(np.linspace(0, 1, 10)), "f2": np.linspace(80, 120, 100)}
+    )
     d_corrupt = diag_engine.diagnose(evaluate_health(null_spike, ref), reference=ref)
     assert d_corrupt.primary_cause is not None
     assert d_corrupt.primary_cause.category == RootCauseCategory.UPSTREAM_DATA_CORRUPTION
@@ -134,7 +137,9 @@ def test_diagnosis_identifies_schema_corruption_covariate_and_concept_drift():
     # 3. Clean covariate shift
     rng = np.random.default_rng(12)
     cov_shift = pd.DataFrame({"f1": rng.normal(5.0, 1.0, 200), "f2": rng.normal(150, 15, 200)})
-    d_cov = diag_engine.diagnose(evaluate_health(cov_shift, ref, confidences=[0.85] * 200), reference=ref)
+    d_cov = diag_engine.diagnose(
+        evaluate_health(cov_shift, ref, confidences=[0.85] * 200), reference=ref
+    )
     assert d_cov.primary_cause is not None
     assert d_cov.primary_cause.category == RootCauseCategory.COVARIATE_SHIFT
 
@@ -164,7 +169,9 @@ def test_production_disabled_without_trusted_authorizer_but_dry_run_and_plan_wor
 
     # Dry-run remains available and does not mutate
     applied = {"called": False}
-    dry = exec_no_auth.execute(plan, dry_run=True, apply_fn=lambda: applied.update({"called": True}) or True)
+    dry = exec_no_auth.execute(
+        plan, dry_run=True, apply_fn=lambda: applied.update({"called": True}) or True
+    )
     assert dry.status == "dry_run_passed"
     assert applied["called"] is False
 
@@ -219,7 +226,10 @@ def test_production_authorization_blocks_missing_boolean_expired_mismatched_and_
         model_version="v1",
         now=now,
     )
-    assert exec_engine.execute(plan, dry_run=False, approval=other_model, apply_fn=_apply).status == "blocked"
+    assert (
+        exec_engine.execute(plan, dry_run=False, approval=other_model, apply_fn=_apply).status
+        == "blocked"
+    )
 
     other_ver = _make_signed_approval(
         approval_id="apr-other-ver",
@@ -227,7 +237,10 @@ def test_production_authorization_blocks_missing_boolean_expired_mismatched_and_
         model_version="v99",
         now=now,
     )
-    assert exec_engine.execute(plan, dry_run=False, approval=other_ver, apply_fn=_apply).status == "blocked"
+    assert (
+        exec_engine.execute(plan, dry_run=False, approval=other_ver, apply_fn=_apply).status
+        == "blocked"
+    )
 
     # 5. Approval for unrelated action rejected
     wrong_action = _make_signed_approval(
@@ -235,7 +248,10 @@ def test_production_authorization_blocks_missing_boolean_expired_mismatched_and_
         action=RemediationActionType.TRIGGER_RETRAINING,
         now=now,
     )
-    assert exec_engine.execute(plan, dry_run=False, approval=wrong_action, apply_fn=_apply).status == "blocked"
+    assert (
+        exec_engine.execute(plan, dry_run=False, approval=wrong_action, apply_fn=_apply).status
+        == "blocked"
+    )
 
     # 6. Sandbox approval cannot authorize production
     sandbox_apr = _make_signed_approval(
@@ -243,7 +259,10 @@ def test_production_authorization_blocks_missing_boolean_expired_mismatched_and_
         environment=ExecutionEnvironment.SANDBOX,
         now=now,
     )
-    assert exec_engine.execute(plan, dry_run=False, approval=sandbox_apr, apply_fn=_apply).status == "blocked"
+    assert (
+        exec_engine.execute(plan, dry_run=False, approval=sandbox_apr, apply_fn=_apply).status
+        == "blocked"
+    )
 
     # 7. Automated approver identity rejected at schema validation
     with pytest.raises(ValueError, match="human"):
@@ -275,7 +294,9 @@ def test_production_authorization_blocks_missing_boolean_expired_mismatched_and_
 
 def test_production_quarantine_and_live_traffic_sandbox_require_authorization():
     ref = _baseline_ref()
-    null_spike = pd.DataFrame({"f1": [np.nan] * 90 + list(np.linspace(0, 1, 10)), "f2": np.linspace(80, 120, 100)})
+    null_spike = pd.DataFrame(
+        {"f1": [np.nan] * 90 + list(np.linspace(0, 1, 10)), "f2": np.linspace(80, 120, 100)}
+    )
     diag = DiagnosisEngine().diagnose(evaluate_health(null_spike, ref), reference=ref)
 
     now = datetime.now(timezone.utc)
@@ -326,7 +347,9 @@ def test_sandbox_allows_auto_rollback_while_production_stops_and_requests_rollba
         sandbox_plan,
         dry_run=False,
         apply_fn=lambda: True,
-        verify_fn=lambda: [VerificationCheck(name="sandbox_smoke", passed=False, detail="Smoke check failed")],
+        verify_fn=lambda: [
+            VerificationCheck(name="sandbox_smoke", passed=False, detail="Smoke check failed")
+        ],
         rollback_fn=lambda: sandbox_rb.update({"called": True}) or True,
     )
     assert res_sandbox.status == "rolled_back"
@@ -356,7 +379,9 @@ def test_sandbox_allows_auto_rollback_while_production_stops_and_requests_rollba
         dry_run=False,
         approval=apr,
         apply_fn=lambda: True,
-        verify_fn=lambda: [VerificationCheck(name="canary_slo", passed=False, detail="Accuracy dropped below SLO")],
+        verify_fn=lambda: [
+            VerificationCheck(name="canary_slo", passed=False, detail="Accuracy dropped below SLO")
+        ],
         rollback_fn=lambda: prod_rb.update({"called": True}) or True,
     )
     assert res_prod.status == "verification_failed_rollback_required"

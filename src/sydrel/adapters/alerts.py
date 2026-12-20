@@ -1,4 +1,5 @@
 """Production alert dispatcher with SSRF protection, redirect blocking, and cooldown deduplication."""
+
 from __future__ import annotations
 
 import ipaddress
@@ -101,7 +102,9 @@ def validate_webhook_url(
     if not hostname:
         raise UnsafeWebhookURLError("Webhook URL must include a valid hostname.")
 
-    if hostname in _BLOCKED_HOSTNAMES or any(hostname.endswith(sfx) for sfx in _BLOCKED_HOST_SUFFIXES):
+    if hostname in _BLOCKED_HOSTNAMES or any(
+        hostname.endswith(sfx) for sfx in _BLOCKED_HOST_SUFFIXES
+    ):
         raise UnsafeWebhookURLError(f"Webhook destination host '{hostname}' is blocked.")
 
     try:
@@ -110,7 +113,9 @@ def validate_webhook_url(
         raise UnsafeWebhookURLError("Webhook URL contains an invalid port.") from exc
 
     effective_port = port if port is not None else (443 if scheme == "https" else 80)
-    ports_allowlist = allowed_ports or (_HTTP_ALLOWED_PORTS if allow_http else _DEFAULT_ALLOWED_PORTS)
+    ports_allowlist = allowed_ports or (
+        _HTTP_ALLOWED_PORTS if allow_http else _DEFAULT_ALLOWED_PORTS
+    )
     if effective_port not in ports_allowlist:
         raise UnsafeWebhookURLError(
             f"Webhook port {effective_port} is not in allowlist {sorted(ports_allowlist)}."
@@ -205,7 +210,9 @@ class AlertDispatcher:
             with opener.open(req, timeout=clamped_timeout) as resp:  # noqa: S310
                 ok = 200 <= resp.status < 300
                 if not ok:
-                    logger.warning("Webhook delivery to %s returned status %s.", redacted, resp.status)
+                    logger.warning(
+                        "Webhook delivery to %s returned status %s.", redacted, resp.status
+                    )
                 return ok
         except UnsafeWebhookURLError as exc:
             logger.warning("Blocked webhook redirect for %s: %s", redacted, exc)
@@ -260,7 +267,12 @@ class AlertDispatcher:
         if self.webhook_url:
             results["webhook"] = self.send_webhook(
                 self.webhook_url,
-                {"type": alert_type, "severity": severity, "message": message, "details": details or {}},
+                {
+                    "type": alert_type,
+                    "severity": severity,
+                    "message": message,
+                    "details": details or {},
+                },
             )
         if severity in ("high", "critical") and self.recipients:
             results["email"] = self.send_email(

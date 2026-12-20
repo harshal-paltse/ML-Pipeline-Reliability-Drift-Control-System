@@ -1,4 +1,5 @@
 """Developer-first Python SDK for Sydrel reliability monitoring, gating, and diagnosis."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -126,9 +127,7 @@ class Monitor:
             degraded_threshold=self.policy.health.min_score_warn,
             critical_threshold=self.policy.health.min_score_fail,
         )
-        gate = self._policy_engine.evaluate(
-            report, self.policy, strict_warnings=strict_warnings
-        )
+        gate = self._policy_engine.evaluate(report, self.policy, strict_warnings=strict_warnings)
         diagnosis = self._diagnosis_engine.diagnose(report, reference=self.reference)
         remediation_plan = self._remediation_executor.plan(diagnosis, gate=gate)
         return CheckBundle(

@@ -1,4 +1,5 @@
 """Reference baseline profile construction and serialization."""
+
 from __future__ import annotations
 
 import numpy as np

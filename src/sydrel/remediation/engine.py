@@ -1,4 +1,5 @@
 """Safe, human-authorized remediation planner/executor and secure model artifact loader."""
+
 from __future__ import annotations
 
 import hashlib
@@ -105,7 +106,9 @@ class SafeArtifactLoader:
             try:
                 from skops import io as skops_io
             except ImportError as exc:
-                raise ImportError("Install `sydrel[safe-models]` (skops) to load .skops files.") from exc
+                raise ImportError(
+                    "Install `sydrel[safe-models]` (skops) to load .skops files."
+                ) from exc
             untrusted = skops_io.get_untrusted_types(file=p)
             if untrusted:
                 raise UnsafeArtifactError(
@@ -148,7 +151,8 @@ class RemediationExecutor:
         self,
         *,
         signing_key: str | None = None,
-        authorization_verifier: Callable[[RemediationApproval, RemediationPlan], bool] | None = None,
+        authorization_verifier: Callable[[RemediationApproval, RemediationPlan], bool]
+        | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         if signing_key is not None and len(signing_key) < _MIN_SIGNING_KEY_LEN:
@@ -177,10 +181,16 @@ class RemediationExecutor:
             if affects_live_traffic is not None
             else environment != ExecutionEnvironment.SANDBOX
         )
-        effective_env, is_isolated_sandbox = _resolve_effective_environment(environment, live_traffic)
+        effective_env, is_isolated_sandbox = _resolve_effective_environment(
+            environment, live_traffic
+        )
 
         primary = diagnosis.primary_cause
-        if not diagnosis.is_incident or primary is None or primary.category == RootCauseCategory.NOMINAL:
+        if (
+            not diagnosis.is_incident
+            or primary is None
+            or primary.category == RootCauseCategory.NOMINAL
+        ):
             return RemediationPlan(
                 model_name=diagnosis.model_name,
                 model_version=diagnosis.model_version,
@@ -269,7 +279,8 @@ class RemediationExecutor:
             affects_live_traffic=live_traffic,
             incident_summary=diagnosis.narrative,
             recommended_action=action,
-            requires_approval=(action != RemediationActionType.NOTIFY_ONLY) and not is_isolated_sandbox,
+            requires_approval=(action != RemediationActionType.NOTIFY_ONLY)
+            and not is_isolated_sandbox,
             preconditions=["Verify target health improves post-action."],
             rationale=primary.summary,
         )
@@ -310,7 +321,10 @@ class RemediationExecutor:
         if approval.approved_at.astimezone(timezone.utc) > now:
             return False, f"Approval '{approval.approval_id}' timestamp is in the future."
         if now >= approval.expires_at.astimezone(timezone.utc):
-            return False, f"Approval '{approval.approval_id}' expired at {approval.expires_at.isoformat()}."
+            return (
+                False,
+                f"Approval '{approval.approval_id}' expired at {approval.expires_at.isoformat()}.",
+            )
 
         if approval.approved_action != plan.recommended_action:
             return (
@@ -333,10 +347,17 @@ class RemediationExecutor:
                 f"not '{plan.model_name}:{plan.model_version}'.",
             )
 
-        if self._signing_key is not None and not verify_approval_signature(approval, self._signing_key):
-            return False, f"Approval '{approval.approval_id}' failed cryptographic signature verification."
+        if self._signing_key is not None and not verify_approval_signature(
+            approval, self._signing_key
+        ):
+            return (
+                False,
+                f"Approval '{approval.approval_id}' failed cryptographic signature verification.",
+            )
 
-        if self._authorization_verifier is not None and not self._authorization_verifier(approval, plan):
+        if self._authorization_verifier is not None and not self._authorization_verifier(
+            approval, plan
+        ):
             return False, f"Approval '{approval.approval_id}' rejected by authorization verifier."
 
         return True, None
@@ -546,7 +567,9 @@ class RemediationExecutor:
                 incident_summary=f"Post-verification failed after '{plan.recommended_action.value}' (plan_id={plan.plan_id}).",
                 recommended_action=RemediationActionType.ROLLBACK_MODEL,
                 requires_approval=True,
-                preconditions=["Confirm target baseline version and obtain explicit human rollback authorization."],
+                preconditions=[
+                    "Confirm target baseline version and obtain explicit human rollback authorization."
+                ],
                 rationale=f"Verification checks failed in '{effective_env.value}'; automatic production rollback is prohibited.",
             )
             return self._record_outcome(

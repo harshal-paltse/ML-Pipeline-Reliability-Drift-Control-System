@@ -1,4 +1,5 @@
 """Evidence-based incident diagnosis engine correlating drift, quality, confidence, and performance."""
+
 from __future__ import annotations
 
 from sydrel.core.types import HealthReport, HealthStatus, ReferenceProfile, Severity
@@ -60,11 +61,14 @@ class DiagnosisEngine:
         corruption_issues = [
             i
             for i in report.quality.issues
-            if i.issue_type in ("high_null_rate", "constant_feature", "out_of_range", "unseen_categories")
+            if i.issue_type
+            in ("high_null_rate", "constant_feature", "out_of_range", "unseen_categories")
         ]
         if corruption_issues:
             affected = sorted({i.feature for i in corruption_issues})
-            high_count = sum(1 for i in corruption_issues if i.severity in (Severity.HIGH, Severity.CRITICAL))
+            high_count = sum(
+                1 for i in corruption_issues if i.severity in (Severity.HIGH, Severity.CRITICAL)
+            )
             if high_count > 0:
                 conf = min(0.96, 0.78 + 0.08 * len(corruption_issues) + 0.08 * high_count)
             else:
@@ -113,16 +117,26 @@ class DiagnosisEngine:
             )
 
         # ── 3. Covariate Shift (clean schema/quality, statistical input shift) ────
-        quality_failed_feats = {f for f, failed in report.quality.feature_failures.items() if failed}
+        quality_failed_feats = {
+            f for f, failed in report.quality.feature_failures.items() if failed
+        }
         clean_drifted = [
-            r for r in report.drift.features if r.is_drifted and r.feature not in quality_failed_feats
+            r
+            for r in report.drift.features
+            if r.is_drifted and r.feature not in quality_failed_feats
         ]
         if clean_drifted:
             affected = [r.feature for r in clean_drifted]
             max_psi = max(r.psi for r in clean_drifted)
             imp_weight_sum = sum(float(importances.get(r.feature, 0.0)) for r in clean_drifted)
             cap = 0.78 if quality_failed_feats else 0.88
-            conf = min(cap, 0.50 + 0.15 * len(clean_drifted) + min(0.25, max_psi * 0.5) + min(0.15, imp_weight_sum * 0.3))
+            conf = min(
+                cap,
+                0.50
+                + 0.15 * len(clean_drifted)
+                + min(0.25, max_psi * 0.5)
+                + min(0.15, imp_weight_sum * 0.3),
+            )
             ev = [
                 EvidenceItem(
                     signal="drift",
@@ -148,7 +162,14 @@ class DiagnosisEngine:
                         detail=f"Drifted features carry {imp_weight_sum:.1%} of baseline model importance.",
                     )
                 )
-            sev = Severity.CRITICAL if (max_psi >= 0.25 or len(clean_drifted) >= max(2, report.drift.total_features // 2)) else Severity.HIGH
+            sev = (
+                Severity.CRITICAL
+                if (
+                    max_psi >= 0.25
+                    or len(clean_drifted) >= max(2, report.drift.total_features // 2)
+                )
+                else Severity.HIGH
+            )
             hypotheses.append(
                 DiagnosisHypothesis(
                     category=RootCauseCategory.COVARIATE_SHIFT,

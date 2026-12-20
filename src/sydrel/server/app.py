@@ -1,4 +1,5 @@
 """Optional FastAPI application delegating reliability computation to Sydrel core."""
+
 from __future__ import annotations
 
 import logging
@@ -106,7 +107,9 @@ class EvaluateRequestDTO(BaseModel):
 def _assert_model_access(model: MonitoredModel, user: User) -> None:
     """Enforce admin or resource-owner access on model operations."""
     if user.role != "admin" and model.created_by != user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to access or modify this model.")
+        raise HTTPException(
+            status_code=403, detail="Not authorized to access or modify this model."
+        )
 
 
 def create_app(
@@ -131,7 +134,9 @@ def create_app(
         else os.getenv("SYDREL_ENABLE_LEGACY_ROUTES", "false").lower() == "true"
     )
     engine, session_factory = create_db_session_factory(database_url)
-    base_upload_dir = Path(upload_dir or os.getenv("SYDREL_UPLOAD_DIR", "./.sydrel/uploads")).resolve()
+    base_upload_dir = Path(
+        upload_dir or os.getenv("SYDREL_UPLOAD_DIR", "./.sydrel/uploads")
+    ).resolve()
 
     def get_db():
         yield from db_session_dependency(session_factory)
@@ -183,7 +188,9 @@ def create_app(
     def _build_prometheus_text(db: Session) -> str:
         active_alerts = db.query(AlertRecord).filter(AlertRecord.status == "active").count()
         total_models = db.query(MonitoredModel).count()
-        latest = db.query(ReliabilitySnapshot).order_by(ReliabilitySnapshot.timestamp.desc()).first()
+        latest = (
+            db.query(ReliabilitySnapshot).order_by(ReliabilitySnapshot.timestamp.desc()).first()
+        )
         lines = [
             "# HELP sydrel_models_total Total registered monitored models",
             "# TYPE sydrel_models_total gauge",
@@ -206,10 +213,12 @@ def create_app(
         return "\n".join(lines) + "\n"
 
     if public_metrics:
+
         @app.get("/metrics", response_class=PlainTextResponse, tags=["System"])
         def prometheus_metrics_public(db: Session = Depends(get_db)):
             return _build_prometheus_text(db)
     else:
+
         @app.get("/metrics", response_class=PlainTextResponse, tags=["System"])
         def prometheus_metrics_protected(
             _user: User = Depends(require_auth),
@@ -232,7 +241,11 @@ def create_app(
             email=payload.email,
             password=payload.password,
         )
-        logger.info("Initial administrator bootstrapped (user_id=%d, username=%s).", admin.id, admin.username)
+        logger.info(
+            "Initial administrator bootstrapped (user_id=%d, username=%s).",
+            admin.id,
+            admin.username,
+        )
         token = create_access_token(admin.id, admin.role, resolved_secret)
         return {
             "access_token": token,
@@ -505,7 +518,9 @@ def create_app(
             raise HTTPException(status_code=404, detail="Model not found.")
         _assert_model_access(model, user)
         if not model.reference_profile:
-            raise HTTPException(status_code=400, detail="Model has no reference profile uploaded yet.")
+            raise HTTPException(
+                status_code=400, detail="Model has no reference profile uploaded yet."
+            )
 
         events = (
             db.query(InferenceEvent)
@@ -627,7 +642,10 @@ def create_app(
         q = db.query(AlertRecord)
         if user.role != "admin":
             owned_ids = [
-                m.id for m in db.query(MonitoredModel.id).filter(MonitoredModel.created_by == user.id).all()
+                m.id
+                for m in db.query(MonitoredModel.id)
+                .filter(MonitoredModel.created_by == user.id)
+                .all()
             ]
             if not owned_ids:
                 return []
@@ -661,7 +679,9 @@ def create_app(
             raise HTTPException(status_code=404, detail="Alert not found.")
         if user.role != "admin":
             if alert.model_id is None:
-                raise HTTPException(status_code=403, detail="Only administrators can resolve unassigned alerts.")
+                raise HTTPException(
+                    status_code=403, detail="Only administrators can resolve unassigned alerts."
+                )
             model = db.query(MonitoredModel).filter(MonitoredModel.id == alert.model_id).first()
             if not model or model.created_by != user.id:
                 raise HTTPException(status_code=403, detail="Not authorized to resolve this alert.")

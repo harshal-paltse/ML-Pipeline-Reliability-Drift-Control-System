@@ -1,4 +1,5 @@
 """Security helpers: Argon2 password hashing, PyJWT tokens, API keys, bootstrap, and RBAC."""
+
 from __future__ import annotations
 
 import hashlib
@@ -117,7 +118,10 @@ def bootstrap_admin_user(
     """
     if db.query(User).filter(User.role == "admin").first() is not None:
         raise HTTPException(status_code=409, detail="Administrator has already been bootstrapped.")
-    if db.query(User).filter((User.username == username) | (User.email == email)).first() is not None:
+    if (
+        db.query(User).filter((User.username == username) | (User.email == email)).first()
+        is not None
+    ):
         raise HTTPException(status_code=400, detail="Username or email already registered.")
 
     lock = SystemBootstrapLock(lock_name="admin_bootstrap", bootstrapped_by_username=username)
@@ -126,7 +130,9 @@ def bootstrap_admin_user(
         db.flush()
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Administrator bootstrap already completed.") from exc
+        raise HTTPException(
+            status_code=409, detail="Administrator bootstrap already completed."
+        ) from exc
 
     admin = User(
         username=username,
@@ -215,7 +221,9 @@ def build_auth_dependencies(get_db_dep, secret_key: str):
 
     def require_writer(user: User = Depends(get_current_user_or_key)) -> User:
         if user.role not in ("admin", "analyst"):
-            raise HTTPException(status_code=403, detail="Write permission required (analyst or admin).")
+            raise HTTPException(
+                status_code=403, detail="Write permission required (analyst or admin)."
+            )
         return user
 
     return get_current_user_or_key, require_admin, require_writer

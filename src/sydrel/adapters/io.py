@@ -1,4 +1,5 @@
 """Safe dataset & profile I/O utilities (Parquet, CSV, JSON)."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,4 +20,6 @@ def load_dataframe(path: str | Path) -> pd.DataFrame:
         return pd.read_csv(p)
     if ext in (".json", ".jsonl"):
         return pd.read_json(p, lines=(ext == ".jsonl"))
-    raise ValueError(f"Unsupported dataset format '{ext}'. Expected .parquet, .csv, .json, or .jsonl.")
+    raise ValueError(
+        f"Unsupported dataset format '{ext}'. Expected .parquet, .csv, .json, or .jsonl."
+    )

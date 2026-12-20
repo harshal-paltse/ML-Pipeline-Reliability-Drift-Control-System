@@ -1,4 +1,5 @@
 """Tests for standalone Sydrel core engine (quality, drift, performance, health)."""
+
 from __future__ import annotations
 
 import sys

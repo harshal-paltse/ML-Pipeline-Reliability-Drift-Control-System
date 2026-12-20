@@ -1,4 +1,5 @@
 """Optional Evidently AI adapter (only loaded when `sydrel[evidently]` is installed)."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -10,6 +11,7 @@ import pandas as pd
 def is_evidently_available() -> bool:
     try:
         import evidently  # noqa: F401
+
         return True
     except ImportError:
         return False

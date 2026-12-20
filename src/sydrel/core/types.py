@@ -1,4 +1,5 @@
 """Core typed data models for Sydrel reliability assessments."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

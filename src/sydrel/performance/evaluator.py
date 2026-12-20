@@ -1,4 +1,5 @@
 """Pure-NumPy/SciPy model performance, confidence, calibration, and importance evaluation."""
+
 from __future__ import annotations
 
 from typing import Sequence
@@ -50,9 +51,9 @@ def _classification_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str,
         supports.append(support)
 
     total_support = sum(supports) or 1.0
-    w_prec = sum(p * s for p, s in zip(precisions, supports)) / total_support
-    w_rec = sum(r * s for r, s in zip(recalls, supports)) / total_support
-    w_f1 = sum(f * s for f, s in zip(f1s, supports)) / total_support
+    w_prec = sum(p * s for p, s in zip(precisions, supports, strict=True)) / total_support
+    w_rec = sum(r * s for r, s in zip(recalls, supports, strict=True)) / total_support
+    w_f1 = sum(f * s for f, s in zip(f1s, supports, strict=True)) / total_support
 
     return {
         "accuracy": round(accuracy, 4),
@@ -131,7 +132,9 @@ def evaluate_performance(
     calib_metrics: dict[str, float] = {}
     baseline_deltas: dict[str, float] = {}
 
-    total_predictions = len(y_pred) if y_pred is not None else (len(confidences) if confidences is not None else 0)
+    total_predictions = (
+        len(y_pred) if y_pred is not None else (len(confidences) if confidences is not None else 0)
+    )
 
     # Confidence stats (available even without ground truth)
     if confidences is not None and len(confidences) > 0:
@@ -151,10 +154,12 @@ def evaluate_performance(
     labeled_count = 0
     if y_pred is not None and y_true is not None:
         if len(y_pred) != len(y_true):
-            raise ValueError(
-                f"Length mismatch: y_pred ({len(y_pred)}) != y_true ({len(y_true)})."
-            )
-        pairs = [(p, a) for p, a in zip(y_pred, y_true) if _is_valid_value(p) and _is_valid_value(a)]
+            raise ValueError(f"Length mismatch: y_pred ({len(y_pred)}) != y_true ({len(y_true)}).")
+        pairs = [
+            (p, a)
+            for p, a in zip(y_pred, y_true, strict=True)
+            if _is_valid_value(p) and _is_valid_value(a)
+        ]
         labeled_count = len(pairs)
         if labeled_count > 0:
             preds_arr = np.asarray([p for p, _ in pairs])
@@ -168,13 +173,13 @@ def evaluate_performance(
             if y_prob is not None and len(y_prob) == len(y_true):
                 prob_pairs = [
                     (float(pr), a)
-                    for pr, a in zip(y_prob, y_true)
+                    for pr, a in zip(y_prob, y_true, strict=True)
                     if _is_valid_value(pr) and _is_valid_value(a)
                 ]
                 if prob_pairs:
                     probs_arr = np.asarray([pr for pr, _ in prob_pairs], dtype=float)
                     act_bin = np.asarray([a for _, a in prob_pairs])
-                    if set(np.unique(act_bin)).issubset({0, 1, 0.0, 1.0}):
+                    if set(np.unique(act_bin)).issubset({0, 1}):
                         calib_metrics = _calibration_metrics(act_bin, probs_arr)
         else:
             warnings.append("No non-null ground-truth labels found; supervised metrics skipped.")

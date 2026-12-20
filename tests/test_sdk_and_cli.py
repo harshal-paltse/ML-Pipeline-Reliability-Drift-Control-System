@@ -1,4 +1,5 @@
 """Tests for the Sydrel Python SDK and Typer/Rich CLI."""
+
 from __future__ import annotations
 
 from pathlib import Path

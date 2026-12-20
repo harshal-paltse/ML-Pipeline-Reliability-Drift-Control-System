@@ -1,4 +1,5 @@
 """Integration and security regression tests for the optional FastAPI server adapter."""
+
 from __future__ import annotations
 
 import io
@@ -59,7 +60,11 @@ def test_admin_bootstrap_and_public_registration_never_grants_admin(api_client: 
     # 2. Missing or wrong bootstrap token rejected
     bad_tok = api_client.post(
         "/api/v1/auth/bootstrap-admin",
-        json={"username": "root_admin", "email": "root@example.com", "password": "VeryStrongAdminPassword123!"},
+        json={
+            "username": "root_admin",
+            "email": "root@example.com",
+            "password": "VeryStrongAdminPassword123!",
+        },
         headers={"X-Bootstrap-Token": "wrong-token"},
     )
     assert bad_tok.status_code == 403
@@ -67,7 +72,11 @@ def test_admin_bootstrap_and_public_registration_never_grants_admin(api_client: 
     # 3. Valid bootstrap token succeeds once
     ok_boot = api_client.post(
         "/api/v1/auth/bootstrap-admin",
-        json={"username": "root_admin", "email": "root@example.com", "password": "VeryStrongAdminPassword123!"},
+        json={
+            "username": "root_admin",
+            "email": "root@example.com",
+            "password": "VeryStrongAdminPassword123!",
+        },
         headers={"X-Bootstrap-Token": _TEST_BOOTSTRAP_TOKEN},
     )
     assert ok_boot.status_code == 200
@@ -76,7 +85,11 @@ def test_admin_bootstrap_and_public_registration_never_grants_admin(api_client: 
     # 4. Subsequent bootstrap attempt rejected with 409 Conflict
     dup_boot = api_client.post(
         "/api/v1/auth/bootstrap-admin",
-        json={"username": "second_admin", "email": "s@example.com", "password": "VeryStrongAdminPassword123!"},
+        json={
+            "username": "second_admin",
+            "email": "s@example.com",
+            "password": "VeryStrongAdminPassword123!",
+        },
         headers={"X-Bootstrap-Token": _TEST_BOOTSTRAP_TOKEN},
     )
     assert dup_boot.status_code == 409
@@ -91,7 +104,11 @@ def test_end_to_end_monitoring_ownership_rbac_and_api_key_revocation(
     # Bootstrap admin
     admin_res = api_client.post(
         "/api/v1/auth/bootstrap-admin",
-        json={"username": "admin_user", "email": "admin@example.com", "password": "VeryStrongAdminPassword123!"},
+        json={
+            "username": "admin_user",
+            "email": "admin@example.com",
+            "password": "VeryStrongAdminPassword123!",
+        },
         headers={"X-Bootstrap-Token": _TEST_BOOTSTRAP_TOKEN},
     )
     assert admin_res.status_code == 200
@@ -129,8 +146,14 @@ def test_end_to_end_monitoring_ownership_rbac_and_api_key_revocation(
     model_id = m_res.json()["id"]
 
     # Non-admin cannot activate model
-    assert api_client.post(f"/api/v1/models/{model_id}/activate", headers=a1_headers).status_code == 403
-    assert api_client.post(f"/api/v1/models/{model_id}/activate", headers=admin_headers).status_code == 200
+    assert (
+        api_client.post(f"/api/v1/models/{model_id}/activate", headers=a1_headers).status_code
+        == 403
+    )
+    assert (
+        api_client.post(f"/api/v1/models/{model_id}/activate", headers=admin_headers).status_code
+        == 200
+    )
 
     # Analyst 2 cannot upload reference, ingest telemetry, evaluate, or read latest for Analyst 1's model
     rng = np.random.default_rng(5)
@@ -231,8 +254,14 @@ def test_end_to_end_monitoring_ownership_rbac_and_api_key_revocation(
     assert eval_res.status_code == 200
     assert eval_res.json()["diagnosis"]["is_incident"] is True
 
-    assert api_client.get(f"/api/v1/monitoring/latest/{model_id}", headers=a2_headers).status_code == 403
-    assert api_client.get(f"/api/v1/monitoring/latest/{model_id}", headers=a1_headers).status_code == 200
+    assert (
+        api_client.get(f"/api/v1/monitoring/latest/{model_id}", headers=a2_headers).status_code
+        == 403
+    )
+    assert (
+        api_client.get(f"/api/v1/monitoring/latest/{model_id}", headers=a1_headers).status_code
+        == 200
+    )
 
     # Analyst 2 sees no alerts for Analyst 1's model and cannot resolve them
     assert api_client.get("/api/v1/alerts", headers=a2_headers).json() == []
@@ -277,5 +306,12 @@ def test_viewer_role_blocked_from_mutations(tmp_path: Path):
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {tok}"}
         assert client.get("/api/v1/models", headers=headers).status_code == 200
-        assert client.post("/api/v1/api-keys", json={"name": "k"}, headers=headers).status_code == 403
-        assert client.post("/api/v1/models", json={"name": "m", "version": "v1"}, headers=headers).status_code == 403
+        assert (
+            client.post("/api/v1/api-keys", json={"name": "k"}, headers=headers).status_code == 403
+        )
+        assert (
+            client.post(
+                "/api/v1/models", json={"name": "m", "version": "v1"}, headers=headers
+            ).status_code
+            == 403
+        )

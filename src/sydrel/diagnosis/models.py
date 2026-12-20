@@ -1,4 +1,5 @@
 """Typed models for evidence-based incident diagnosis."""
+
 from __future__ import annotations
 
 from datetime import datetime

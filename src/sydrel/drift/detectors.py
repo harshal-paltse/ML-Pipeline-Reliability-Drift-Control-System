@@ -1,4 +1,5 @@
 """Statistical drift detection algorithms (pure NumPy/SciPy, zero DB/web deps)."""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -98,7 +99,10 @@ def _detect_numeric_feature_drift(
     norm_w = w_dist / ref_std if ref_std > _EPS else w_dist
 
     psi_val = 0.0
-    if len(ref_prof.bin_edges) >= 2 and len(ref_prof.bin_proportions) == len(ref_prof.bin_edges) - 1:
+    if (
+        len(ref_prof.bin_edges) >= 2
+        and len(ref_prof.bin_proportions) == len(ref_prof.bin_edges) - 1
+    ):
         edges = np.asarray(ref_prof.bin_edges, dtype=float).copy()
         # Extend outer edges to -inf/+inf so out-of-range live values land in outer bins
         edges[0] = -np.inf
@@ -164,9 +168,13 @@ def _detect_categorical_feature_drift(
         )
 
     cur_counts_s = cur_non_null.value_counts()
-    categories = sorted(set(ref_prof.category_proportions.keys()) | set(cur_counts_s.index.tolist()))
+    categories = sorted(
+        set(ref_prof.category_proportions.keys()) | set(cur_counts_s.index.tolist())
+    )
 
-    ref_probs = np.array([ref_prof.category_proportions.get(c, 0.0) for c in categories], dtype=float)
+    ref_probs = np.array(
+        [ref_prof.category_proportions.get(c, 0.0) for c in categories], dtype=float
+    )
     cur_counts = np.array([float(cur_counts_s.get(c, 0)) for c in categories], dtype=float)
     cur_probs = cur_counts / max(cur_counts.sum(), 1.0)
 
@@ -219,7 +227,9 @@ def _apply_multiple_testing_correction(
         for r in tested:
             adj = min(1.0, r.p_value * m)
             r.adjusted_p_value = round(adj, 6)
-            eff_ok = r.statistic >= cfg.min_ks_effect if r.dtype == "numeric" else r.effect_size > 0.05
+            eff_ok = (
+                r.statistic >= cfg.min_ks_effect if r.dtype == "numeric" else r.effect_size > 0.05
+            )
             p_flag = (adj < cfg.p_value_threshold) and eff_ok
             r.is_drifted = bool(p_flag or (r.psi >= cfg.psi_warning_threshold))
             r.severity = _severity_from_psi(r.psi, r.is_drifted, cfg)
@@ -232,9 +242,11 @@ def _apply_multiple_testing_correction(
             raw_adj = ordered[rank_idx].p_value * m / rank
             running_min = min(running_min, raw_adj)
             adj_values[rank_idx] = min(1.0, running_min)
-        for r, adj in zip(ordered, adj_values):
+        for r, adj in zip(ordered, adj_values, strict=True):
             r.adjusted_p_value = round(adj, 6)
-            eff_ok = r.statistic >= cfg.min_ks_effect if r.dtype == "numeric" else r.effect_size > 0.05
+            eff_ok = (
+                r.statistic >= cfg.min_ks_effect if r.dtype == "numeric" else r.effect_size > 0.05
+            )
             p_flag = (adj < cfg.p_value_threshold) and eff_ok
             r.is_drifted = bool(p_flag or (r.psi >= cfg.psi_warning_threshold))
             r.severity = _severity_from_psi(r.psi, r.is_drifted, cfg)

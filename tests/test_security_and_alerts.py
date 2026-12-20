@@ -1,4 +1,5 @@
 """Regression tests for webhook SSRF controls, secret management, bootstrap concurrency, and app lifecycle."""
+
 from __future__ import annotations
 
 import logging
@@ -64,7 +65,9 @@ def test_webhook_url_blocks_ssrf_schemes_ports_hosts_and_private_ips():
         "::ffff:169.254.169.254",
     ]:
         with pytest.raises(UnsafeWebhookURLError):
-            validate_webhook_url("https://hooks.example.com/secret-token", resolver=_fake_resolver(internal_ip))
+            validate_webhook_url(
+                "https://hooks.example.com/secret-token", resolver=_fake_resolver(internal_ip)
+            )
 
     # Valid public HTTPS endpoint passes and redacts token path
     validated, redacted = validate_webhook_url(
@@ -86,7 +89,12 @@ def test_webhook_blocks_redirects_and_redacts_logs(caplog: pytest.LogCaptureFixt
         webhook_url="https://internal.local/secret-path-token",
         resolver=_fake_resolver("10.0.0.2"),
     )
-    assert dispatcher.send_webhook("https://internal.local/secret-path-token", {"ok": True}, timeout=999) is False
+    assert (
+        dispatcher.send_webhook(
+            "https://internal.local/secret-path-token", {"ok": True}, timeout=999
+        )
+        is False
+    )
     assert "secret-path-token" not in caplog.text
 
 
@@ -174,6 +182,7 @@ def test_importing_server_modules_has_no_db_or_filesystem_side_effects(tmp_path:
 
 def test_allow_public_metrics_opt_in_only(tmp_path: Path):
     from fastapi.testclient import TestClient
+
     from sydrel.server.app import create_app
 
     app = create_app(

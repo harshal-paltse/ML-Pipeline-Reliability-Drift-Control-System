@@ -323,7 +323,7 @@ def create_app(
         db.add(key)
         db.commit()
         db.refresh(key)
-        logger.info("API key created (key_id=%d, prefix=%s, user_id=%d).", key.id, prefix, user.id)
+        logger.info("API key created (key_id=%d, user_id=%d).", key.id, user.id)
         return {"id": key.id, "name": key.name, "key": raw, "key_prefix": key.key_prefix}
 
     @app.get("/api/v1/api-keys", tags=["Auth"])
@@ -368,7 +368,7 @@ def create_app(
             raise HTTPException(status_code=400, detail="Model version already exists.")
         if payload.policy_yaml:
             try:
-                ReliabilityPolicy.from_yaml(payload.policy_yaml)
+                ReliabilityPolicy.from_yaml_text(payload.policy_yaml)
             except Exception as exc:
                 raise HTTPException(status_code=422, detail=f"Invalid policy_yaml: {exc}") from exc
 
@@ -448,7 +448,14 @@ def create_app(
             )
 
         base_upload_dir.mkdir(parents=True, exist_ok=True)
-        dest = (base_upload_dir / f"model_{model_id}_{uuid.uuid4().hex}_{safe_name}").resolve()
+        allowed_extensions = {
+            ".csv": ".csv",
+            ".parquet": ".parquet",
+            ".json": ".json",
+            ".jsonl": ".jsonl",
+        }
+        storage_ext = allowed_extensions[ext]
+        dest = (base_upload_dir / f"{uuid.uuid4().hex}{storage_ext}").resolve()
         if not dest.is_relative_to(base_upload_dir):
             raise HTTPException(status_code=400, detail="Invalid file path.")
 
@@ -540,7 +547,7 @@ def create_app(
 
         ref = ReferenceProfile.model_validate(model.reference_profile)
         policy = (
-            ReliabilityPolicy.from_yaml(model.policy_yaml)
+            ReliabilityPolicy.from_yaml_text(model.policy_yaml)
             if model.policy_yaml
             else ReliabilityPolicy(model_name=model.name)
         )

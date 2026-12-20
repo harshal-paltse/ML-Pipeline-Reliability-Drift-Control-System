@@ -68,7 +68,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          pytest tests/test_core_engine.py tests/test_policy_diagnosis_remediation.py tests/test_sdk_and_cli.py tests/test_ci_gate_integration.py tests/test_nullable_probabilities.py -v --tb=short
+          pytest tests/test_core_engine.py tests/test_policy_diagnosis_remediation.py tests/test_sdk_and_cli.py tests/test_ci_gate_integration.py tests/test_nullable_probabilities.py tests/test_policy_security.py -v --tb=short
 
       - name: Run server & security integration tests
         env:

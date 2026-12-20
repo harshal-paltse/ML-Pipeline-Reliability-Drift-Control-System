@@ -15,10 +15,11 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from database import get_db, User, ApiKey
+from sydrel.server.security import resolve_secret_key
 
 logger = logging.getLogger(__name__)
 
-SECRET_KEY                  = os.getenv("SECRET_KEY", "ml-drift-super-secret-key-change-in-prod-2024")
+SECRET_KEY = resolve_secret_key()
 ALGORITHM                   = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24h
 

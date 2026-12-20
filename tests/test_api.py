@@ -277,6 +277,7 @@ def test_end_to_end_monitoring_ownership_rbac_and_api_key_revocation(
     # Secrets must never appear in logs
     all_logs = caplog.text
     assert raw_key not in all_logs
+    assert key_res.json()["key_prefix"] not in all_logs
     assert _TEST_BOOTSTRAP_TOKEN not in all_logs
     assert "VeryStrongAdminPassword123!" not in all_logs
 

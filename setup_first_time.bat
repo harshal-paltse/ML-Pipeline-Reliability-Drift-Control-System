@@ -1,35 +1,42 @@
 @echo off
-echo ============================================
-echo   FIRST TIME SETUP - ML Drift Platform
-echo ============================================
-echo.
+setlocal
+cd /d "%~dp0"
 
-echo [Step 1/5] Creating Python virtual environment...
-cd backend
-python -m venv venv
-echo Done.
-echo.
+echo ========================================
+echo Sydrel - First Time Setup
+echo ========================================
 
-echo [Step 2/5] Installing Python packages...
-call venv\Scripts\activate
-pip install -r requirements.txt
-echo Done.
-echo.
+python --version
+if errorlevel 1 goto :fail
 
-echo [Step 3/5] Generating demo ML models...
-python create_demo_models.py
-echo Done.
-echo.
+if not exist ".venv\Scripts\python.exe" (
+    python -m venv .venv
+    if errorlevel 1 goto :fail
+)
 
-echo [Step 4/5] Installing Node.js packages...
-cd ..\frontend
-npm install
-echo Done.
-echo.
+".venv\Scripts\python.exe" -m pip install --upgrade pip
+if errorlevel 1 goto :fail
 
-echo [Step 5/5] Setup complete!
+".venv\Scripts\python.exe" -m pip install -e ".[cli,server,safe-models,dev]"
+if errorlevel 1 goto :fail
+
+".venv\Scripts\python.exe" -m pip check
+if errorlevel 1 goto :fail
+
+pushd frontend
+call npm ci
+if errorlevel 1 (
+    popd
+    goto :fail
+)
+popd
+
 echo.
-echo ============================================
-echo   Run start.bat to launch the application
-echo ============================================
-pause
+echo Sydrel setup completed successfully.
+echo Run backend\start_backend.bat to start the API.
+echo Run npm run dev inside frontend to start the dashboard.
+exit /b 0
+
+:fail
+echo ERROR: Sydrel setup failed.
+exit /b 1

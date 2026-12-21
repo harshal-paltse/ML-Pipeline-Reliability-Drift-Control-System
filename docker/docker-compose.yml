@@ -8,8 +8,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sydrel} -d ${POSTGRES_DB:-sydrel}"]
       interval: 10s
@@ -24,12 +22,12 @@ services:
     environment:
       SYDREL_ENV: ${SYDREL_ENV:-production}
       SYDREL_SECRET_KEY: ${SYDREL_SECRET_KEY:?Set SYDREL_SECRET_KEY in .env}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-sydrel}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sydrel}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-sydrel}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sydrel}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       ALERT_RECIPIENTS: ${ALERT_RECIPIENTS:-}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,7 +43,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       backend:
         condition: service_healthy

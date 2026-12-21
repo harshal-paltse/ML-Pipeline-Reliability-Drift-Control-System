@@ -1,109 +1,123 @@
-# Contributing to ML Pipeline Reliability & Drift Control System
+# Contributing to Sydrel
 
-Thank you for considering contributing! This document outlines the process for contributing to this project.
-
-## Table of Contents
-- [Getting Started](#getting-started)
-- [Development Setup](#development-setup)
-- [Branching Strategy](#branching-strategy)
-- [Commit Convention](#commit-convention)
-- [Code Style](#code-style)
-- [Pull Request Process](#pull-request-process)
-
----
+Thank you for contributing to Sydrel, The Reliability Layer for AI.
 
 ## Getting Started
 
-1. Fork the repository and clone your fork.
-2. Create a new branch from `main` for your changes.
-3. Make your changes, test them, and open a pull request.
+1. Fork and clone the repository.
+2. Create a branch from main.
+3. Implement focused changes with tests.
+4. Open a pull request for review.
 
----
+## Development Requirements
+
+- Python 3.11 or 3.12
+- Node.js 24 LTS
+- Git
+- Docker (optional)
 
 ## Development Setup
 
-### Backend
-```bash
-cd backend
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp ../.env.example .env    # Fill in your values
-uvicorn main:app --reload --port 8001
+Run from the repository root.
+
+### Windows PowerShell
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[cli,server,postgres,safe-models,dev]"
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-### Frontend
+### Linux and macOS
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[cli,server,postgres,safe-models,dev]"
+.venv/bin/python -m pip check
+```
+
+Python dependencies are maintained in the root pyproject.toml.
+
+## Start the Backend
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn sydrel.server.app:create_app --factory --host 127.0.0.1 --port 8001
+```
+
+Health endpoint: http://127.0.0.1:8001/health
+
+## Start the Frontend
+
+Open a separate terminal.
+
 ```bash
 cd frontend
-npm install
-cp ../.env.example .env
-npm start
+npm ci
+npm run dev
 ```
 
----
+Dashboard: http://localhost:5173
+
+## Code Quality
+
+Run Python checks from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check src tests
+.\.venv\Scripts\python.exe -m ruff format --check src tests
+.\.venv\Scripts\python.exe -m pytest tests/ -q
+.\.venv\Scripts\python.exe -m pip_audit
+```
+
+Run frontend checks from the frontend directory:
+
+```bash
+npm run typecheck
+npm run test
+npm run build
+npm audit
+```
 
 ## Branching Strategy
 
-| Branch pattern       | Purpose                          |
-|----------------------|----------------------------------|
-| `main`               | Stable production-ready code     |
-| `feature/<name>`     | New features                     |
-| `fix/<name>`         | Bug fixes                        |
-| `chore/<name>`       | Dependency updates, refactors    |
-| `docs/<name>`        | Documentation only               |
-
----
+- main: Stable development branch
+- feat/*: New features
+- fix/*: Bug fixes
+- docs/*: Documentation
+- chore/*: Maintenance
+- test/*: Testing
+- ci/*: Automation
 
 ## Commit Convention
 
-This project follows [Conventional Commits](https://www.conventionalcommits.org/):
+Follow Conventional Commits.
 
-```
-<type>(<scope>): <short description>
+Examples:
 
-[optional body]
-```
+- feat(core): add reliability check
+- fix(server): validate uploaded datasets
+- test(policy): cover strict gate failures
+- docs: improve installation instructions
 
-**Types:** `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`
+## Security Guidelines
 
-**Examples:**
-```
-feat(api): add pagination to inference logs endpoint
-fix(monitoring): replace hardcoded column names with dynamic detection
-docs: update README with Docker setup instructions
-```
-
----
-
-## Code Style
-
-### Python (Backend)
-- Follow [PEP 8](https://peps.python.org/pep-0008/)
-- Use type hints on all function signatures
-- Add docstrings to all public functions and classes
-- Run `ruff check .` before committing
-
-### JavaScript/TypeScript (Frontend)
-- Use functional components with hooks
-- Define prop types for all components
-- Run `npm run lint` before committing
-
----
+- Never commit credentials, API keys or private datasets.
+- Never deserialize untrusted pickle or joblib artifacts.
+- Prefer prediction telemetry for model monitoring.
+- Add regression tests for security fixes.
+- Report security vulnerabilities privately.
 
 ## Pull Request Process
 
-1. Ensure your branch is up-to-date with `main`.
-2. All checks must pass (lint, tests).
-3. Include a clear description of what changed and why.
-4. Reference any related issues with `Closes #<issue-number>`.
-5. Request a review from at least one maintainer.
-
----
+1. Keep changes focused.
+2. Add tests for new behavior.
+3. Run relevant quality and security checks.
+4. Document breaking changes.
+5. Request maintainer review.
 
 ## Reporting Issues
 
-Please use [GitHub Issues](../../issues) and include:
-- A clear title and description
-- Steps to reproduce
-- Expected vs actual behavior
-- Environment details (OS, Python version, Node version)
+Use https://github.com/harshal-paltse/sydrel/issues
+
+Include reproduction steps, expected behavior, actual behavior,
+and relevant environment information without sensitive data.

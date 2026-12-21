@@ -1,33 +1,34 @@
 @echo off
+setlocal
+cd /d "%~dp0"
+
 echo ============================================
-echo   ML Drift Control Platform - Starting...
+echo   Sydrel - The Reliability Layer for AI
 echo ============================================
+
+if not exist ".venv\Scripts\python.exe" (
+    echo ERROR: Virtual environment not found.
+    echo Run setup_first_time.bat first.
+    exit /b 1
+)
+
+if not exist "frontend\node_modules" (
+    echo ERROR: Frontend dependencies not installed.
+    echo Run setup_first_time.bat first.
+    exit /b 1
+)
+
+echo [1/2] Starting Sydrel backend...
+start "Sydrel Backend" cmd /k ".venv\Scripts\python.exe -m uvicorn sydrel.server.app:create_app --factory --host 127.0.0.1 --port 8001"
+
+echo [2/2] Starting Sydrel frontend...
+start "Sydrel Frontend" /D "%~dp0frontend" cmd /k "npm run dev -- --host 127.0.0.1 --port 5173 --strictPort"
+
 echo.
-
-:: Start Backend
-echo [1/2] Starting Backend on http://localhost:8000
-start "ML Backend" cmd /k "cd backend && venv\Scripts\activate && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
-
-:: Wait 3 seconds
-timeout /t 3 /nobreak > nul
-
-:: Start Frontend
-echo [2/2] Starting Frontend on http://localhost:5173
-start "ML Frontend" cmd /k "cd frontend && npm run dev"
-
-:: Wait for frontend to start
-timeout /t 5 /nobreak > nul
-
-:: Open browser
+echo Backend:  http://127.0.0.1:8001
+echo Health:   http://127.0.0.1:8001/health
+echo API Docs: http://127.0.0.1:8001/docs
+echo Frontend: http://localhost:5173
 echo.
-echo Opening browser...
-start http://localhost:5173/login
-
-echo.
-echo ============================================
-echo   Both servers are running!
-echo   Frontend : http://localhost:5173
-echo   Backend  : http://localhost:8000
-echo   API Docs : http://localhost:8000/docs
-echo   Login    : admin / admin123
-echo ============================================
+echo Check both terminal windows for startup errors.
+endlocal

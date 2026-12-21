@@ -3,10 +3,11 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install Sydrel with optional server + PostgreSQL extras
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 
-RUN pip install --no-cache-dir ".[server,cli,postgres]"
+RUN python -m pip install --no-cache-dir --upgrade pip
+RUN python -m pip install --no-cache-dir --timeout 60 --retries 5 ".[server,cli,postgres]"
 
 EXPOSE 8000
 

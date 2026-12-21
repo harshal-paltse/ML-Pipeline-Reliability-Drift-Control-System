@@ -1,3 +1,5 @@
+> **LEGACY DOCUMENT:** Historical reference only. Do not use these instructions for current Sydrel installations. See [Quick Start](../../QUICK_START.md).
+
 # 🎯 COMPLETE IMPLEMENTATION SUMMARY - Model Upload & Predictions
 
 ## What Was Built

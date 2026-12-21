@@ -63,7 +63,7 @@ Target product interfaces (all sharing one core engine):
 1. **No Hardcoded Credentials:** Never commit secrets, API keys, tokens, DB passwords, or weak fallback `SECRET_KEY` values. Production server startup must fail fast if `SYDREL_SECRET_KEY` is unset or weak.
 2. **No Untrusted `pickle` / `joblib` Deserialization:**
    - Never deserialize `.pkl`, `.pickle`, or `.joblib` files by default.
-   - `SafeArtifactLoader` blocks pickle/joblib unless explicitly opted in (`allow_unsafe_pickle=True`) and supports SHA-256 verification and safer formats (`.skops`, `.json`).
+   - `SafeArtifactLoader` requires explicit opt-in (`allow_unsafe_pickle=True`) and a matching trusted SHA-256 checksum for pickle/joblib artifacts. Never deserialize untrusted artifacts. Preserve verified-byte loading and reject untrusted Skops types.
    - API upload endpoints must reject `.pkl`/`.joblib` uploads and sanitize all filenames against path traversal (`Path(name).name` + `is_relative_to` + bounded streaming size).
 3. **Input Validation & Auth:** Validate all external inputs with Pydantic schemas. All mutating and sensitive server endpoints must enforce authentication (`Bearer` JWT or hashed `X-API-Key`) and role checks. Never allow self-registration as `admin`.
 4. **Production Remediation Governance:**

@@ -246,7 +246,7 @@ See [`.env.example`](.env.example) for the complete template. Key variables used
 
 ## Security & Governance
 
-- **Telemetry-First, Safe Artifacts:** `.pkl`, `.pickle`, and `.joblib` uploads are rejected by the server API and blocked by default in `SafeArtifactLoader`. Prefer `.parquet`, `.csv`, `.json`, `.jsonl` data profiles or SHA-256 verified `.skops` files.
+- **Telemetry-First, Safe Artifacts:** `.pkl`, `.pickle`, and `.joblib` uploads are rejected by the server API and blocked by default in `SafeArtifactLoader`. Prefer `.parquet`, `.csv`, `.json`, `.jsonl` data profiles or SHA-256 verified `.skops` files. Local pickle/joblib loading requires explicit opt-in and a matching SHA-256 checksum obtained from a trusted source. Checksums verify integrity, not safety. Skops artifacts containing untrusted types are rejected. Artifact loading currently reads the entire file into memory.
 - **Human-Authorized Production Remediation:** `RemediationExecutor` strictly isolates `sandbox`, `canary`, and `production` environments. Production mutations require a cryptographically verified `RemediationApproval` bound to action, environment, model, version, and expiration (`dry_run=True` and `.plan()` remain available without live credentials).
 - **SSRF Protection:** Webhook dispatchers reject non-HTTPS destinations (unless explicitly opted in), private/loopback/link-local/metadata IPs, and HTTP redirects.
 - See [SECURITY.md](SECURITY.md) for vulnerability reporting and deployment checklists.

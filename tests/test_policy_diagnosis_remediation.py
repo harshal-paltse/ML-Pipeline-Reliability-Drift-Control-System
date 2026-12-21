@@ -409,3 +409,182 @@ def test_safe_artifact_loader_blocks_pickle_and_checks_sha256(tmp_path: Path):
 
     with pytest.raises(UnsafeArtifactError):
         loader.load(cfg, expected_sha256="0" * 64)
+
+
+@pytest.mark.parametrize("extension", [".pkl", ".pickle", ".joblib"])
+def test_unsafe_artifact_requires_checksum(tmp_path, monkeypatch, extension):
+    import sys
+    from unittest.mock import Mock
+
+    artifact = tmp_path / f"model{extension}"
+    artifact.write_bytes(b"test-artifact")
+    mock_joblib = Mock()
+    monkeypatch.setitem(sys.modules, "joblib", mock_joblib)
+
+    with pytest.raises(UnsafeArtifactError):
+        SafeArtifactLoader().load(artifact, allow_unsafe_pickle=True)
+
+    mock_joblib.load.assert_not_called()
+
+
+@pytest.mark.parametrize("checksum", ["", "abc", "z" * 64, "0" * 63, "0" * 65])
+def test_artifact_rejects_invalid_checksum(tmp_path, checksum):
+    artifact = tmp_path / "metadata.json"
+    artifact.write_text('{"model": "safe"}', encoding="utf-8")
+
+    with pytest.raises(UnsafeArtifactError):
+        SafeArtifactLoader().load(artifact, expected_sha256=checksum)
+
+
+def test_unsafe_artifact_rejects_checksum_mismatch(tmp_path, monkeypatch):
+    import sys
+    from unittest.mock import Mock
+
+    artifact = tmp_path / "model.joblib"
+    artifact.write_bytes(b"test-artifact")
+    mock_joblib = Mock()
+    monkeypatch.setitem(sys.modules, "joblib", mock_joblib)
+
+    with pytest.raises(UnsafeArtifactError):
+        SafeArtifactLoader().load(
+            artifact,
+            expected_sha256="0" * 64,
+            allow_unsafe_pickle=True,
+        )
+
+    mock_joblib.load.assert_not_called()
+
+
+def test_trusted_artifact_with_valid_checksum(tmp_path, monkeypatch):
+    import hashlib
+    import sys
+    from unittest.mock import Mock
+
+    artifact = tmp_path / "model.joblib"
+    content = b"trusted-test-artifact"
+    artifact.write_bytes(content)
+    checksum = hashlib.sha256(content).hexdigest()
+    mock_joblib = Mock()
+    mock_joblib.load.return_value = {"model": "verified"}
+    monkeypatch.setitem(sys.modules, "joblib", mock_joblib)
+
+    result = SafeArtifactLoader().load(
+        artifact,
+        expected_sha256=checksum,
+        allow_unsafe_pickle=True,
+    )
+
+    assert result == {"model": "verified"}
+    mock_joblib.load.assert_called_once()
+
+
+def test_artifact_loader_uses_verified_bytes(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import sys
+    from unittest.mock import Mock
+
+    artifact = tmp_path / "model.joblib"
+    content = b"trusted-artifact"
+    artifact.write_bytes(content)
+    checksum = hashlib.sha256(content).hexdigest()
+
+    def fake_load(stream):
+        assert isinstance(stream, io.BytesIO)
+        artifact.write_bytes(b"changed-artifact")
+        assert stream.read() == content
+        return {"verified": True}
+
+    mock_joblib = Mock()
+    mock_joblib.load.side_effect = fake_load
+    monkeypatch.setitem(sys.modules, "joblib", mock_joblib)
+
+    result = SafeArtifactLoader().load(
+        artifact,
+        expected_sha256=checksum,
+        allow_unsafe_pickle=True,
+    )
+
+    assert result == {"verified": True}
+    mock_joblib.load.assert_called_once()
+
+
+def test_real_joblib_artifact_roundtrip(tmp_path):
+    import hashlib
+
+    joblib = pytest.importorskip("joblib")
+    artifact = tmp_path / "trusted.joblib"
+    data = {"model": "sydrel", "version": 1}
+
+    joblib.dump(data, artifact)
+    checksum = hashlib.sha256(artifact.read_bytes()).hexdigest()
+
+    loader = SafeArtifactLoader()
+
+    assert (
+        loader.load(
+            artifact,
+            expected_sha256=checksum.upper(),
+            allow_unsafe_pickle=True,
+        )
+        == data
+    )
+
+    with pytest.raises(UnsafeArtifactError):
+        loader.load(artifact, expected_sha256=checksum)
+
+
+def test_real_skops_artifact_roundtrip(tmp_path):
+    import hashlib
+    import os
+
+    try:
+        from skops import io as skops_io
+    except ImportError as exc:
+        if os.environ.get("CI", "").lower() == "true":
+            raise
+        pytest.skip(f"Local skops import unavailable: {exc}")
+
+    artifact = tmp_path / "trusted.skops"
+    data = {"model": "sydrel", "version": 1}
+
+    skops_io.dump(data, artifact)
+    checksum = hashlib.sha256(artifact.read_bytes()).hexdigest()
+
+    assert (
+        SafeArtifactLoader().load(
+            artifact,
+            expected_sha256=checksum,
+        )
+        == data
+    )
+
+
+def test_skops_rejects_untrusted_types(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType
+    from unittest.mock import Mock
+
+    artifact = tmp_path / "untrusted.skops"
+    artifact.write_bytes(b"test-artifact")
+
+    fake_skops = ModuleType("skops")
+    fake_io = Mock()
+    fake_io.get_untrusted_types.return_value = ["untrusted.CustomModel"]
+    fake_skops.io = fake_io
+
+    monkeypatch.setitem(sys.modules, "skops", fake_skops)
+    monkeypatch.setitem(sys.modules, "skops.io", fake_io)
+
+    with pytest.raises(UnsafeArtifactError, match="untrusted types"):
+        SafeArtifactLoader().load(artifact)
+
+    fake_io.loads.assert_not_called()
+
+
+def test_artifact_rejects_unsupported_extension(tmp_path):
+    artifact = tmp_path / "model.onnx"
+    artifact.write_bytes(b"test-artifact")
+
+    with pytest.raises(UnsafeArtifactError, match="Unsupported"):
+        SafeArtifactLoader().load(artifact)

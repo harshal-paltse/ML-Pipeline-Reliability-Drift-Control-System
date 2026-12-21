@@ -1,45 +1,330 @@
 # Changelog
 
 All notable changes to **Sydrel — The Reliability Layer for AI** are documented in this file.
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [0.2.0] — Unreleased (`feat/sydrel-core-engine`)
+## [0.2.0] — Unreleased (Alpha)
 
 ### Added
-- **Standalone Core Reliability Engine (`src/sydrel/`):** Zero-infrastructure tabular ML reliability package covering schema & quality validation (`quality`), statistical drift detection (`drift`: KS, Wasserstein, PSI, Chi-square, Jensen-Shannon with Benjamini-Hochberg FDR correction), labeled/unlabeled performance & calibration scoring (`performance`), and composite 0–100 health scoring (`health`).
-- **Python SDK & CLI (`sydrel.sdk.Monitor`, `sydrel.cli`):** Developer-facing `Monitor` facade and Typer + Rich CLI (`version`, `init`, `profile`, `policy-validate`, `check`, `diagnose`, `serve`).
-- **Policy, Diagnosis & Governed Remediation (`sydrel.policy`, `sydrel.diagnosis`, `sydrel.remediation`):** Declarative YAML `ReliabilityPolicy`, ranked `DiagnosisHypothesis` correlation, environment-separated `RemediationExecutor` (`sandbox`, `canary`, `production`), verifiable `RemediationApproval`, and `SafeArtifactLoader` blocking unsafe `.pkl`/`.joblib` deserialization by default.
-- **Reusable GitHub Actions Reliability Gate (`.github/actions/sydrel-gate/`, `docs/ci-integration.md`):** Isolated virtualenv CLI installation with verified versioned sources (`action-checkout`, pinned `git:<sha>`, `pypi:<version>`, `wheel:<path>`), SHA-pinned upstream actions, sanitized report artifact uploads, and blocking exit codes for deployment gates.
-- **Packaging (`pyproject.toml`):** PEP 621 package metadata with modular optional extras (`cli`, `parquet`, `server`, `postgres`, `evidently`, `safe-models`, `dev`, `all`).
-- **Frontend Test Suite (`frontend/src/test/`):** Added Vitest + React Testing Library integration tests validating OpenAPI alignment, role-gated controls, `.pkl` upload blocking, and empty/error states.
+
+- **Standalone Core Reliability Engine (`src/sydrel/`):**
+  Infrastructure-independent tabular machine learning reliability engine covering schema validation, data quality checks, statistical drift detection, performance evaluation, calibration metrics, and composite 0–100 reliability scoring.
+
+- **Statistical Drift Detection:**
+  Kolmogorov-Smirnov tests, Wasserstein distance, Population Stability Index (PSI), Chi-square tests, Jensen-Shannon divergence, and Benjamini-Hochberg false discovery rate correction.
+
+- **Python SDK (`sydrel.sdk.Monitor`):**
+  Developer-facing monitoring interface with structured reliability reports, policy decisions, incident diagnosis, and remediation recommendations.
+
+- **Command-Line Interface (`sydrel.cli`):**
+  Typer and Rich-based CLI supporting `version`, `init`, `profile`, `policy-validate`, `check`, `diagnose`, and `serve`.
+
+- **Declarative Reliability Policies (`sydrel.policy`):**
+  YAML-based reliability policies, configurable thresholds, custom rules, and PASS/WARN/FAIL reliability gates.
+
+- **Evidence-Based Incident Diagnosis (`sydrel.diagnosis`):**
+  Ranked root-cause hypotheses, correlated reliability signals, incident summaries, and remediation recommendations.
+
+- **Governed Remediation Planning (`sydrel.remediation`):**
+  Remediation recommendations, dry-run evaluation, environment-aware execution restrictions, scoped authorization, and experimental sandbox execution.
+
+- **Safe Artifact Loading:**
+  Explicit unsafe-format opt-in, trusted checksum verification, and restrictions on untrusted Skops artifact types.
+
+- **Reusable GitHub Actions Reliability Gate:**
+  Isolated virtual environment installation, versioned package sources, SHA-pinned actions, sanitized report artifacts, and blocking exit codes for reliability failures.
+
+- **Python Packaging (`pyproject.toml`):**
+  PEP 621 package metadata and modular optional dependency groups: `cli`, `parquet`, `server`, `postgres`, `evidently`, `safe-models`, `dev`, and `all`.
+
+- **Package Publishing Workflow:**
+  Automated package builds, distribution validation, wheel and source distribution installation smoke tests, and manually authorized TestPyPI publishing through trusted publishing.
+
+- **Frontend Test Suite:**
+  Vitest and React Testing Library integration tests covering API alignment, role-gated controls, unsafe artifact upload restrictions, and empty/error states.
+
+- **Dependency Management:**
+  Dependabot configuration for Python, npm, GitHub Actions, and Docker dependencies.
 
 ### Changed
-- **Optional FastAPI Server (`src/sydrel/server/`):** Consolidated backend routes onto core engine evaluation, replaced hardcoded secrets and first-user auto-admin registration with `SYDREL_SECRET_KEY` fail-fast validation and locked `X-Bootstrap-Token` admin bootstrap, added Argon2 password hashing, PyJWT, and ownership/RBAC enforcement, and migrated `backend/main.py` into a compatibility shim.
-- **React + Vite Dashboard (`frontend/`):** Migrated from Create React App + Ant Design + JavaScript + Firebase to Vite + React 18 + TypeScript + Tailwind CSS, aligned all endpoints with `/api/v1/*`, removed Firebase dependencies, and marked removed legacy pages (`/predict`, `/analytics`, `/compare`) explicitly as unsupported.
-- **Docker & CI (`.github/workflows/ci.yml`, `docker/docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`):** Updated Compose/Dockerfiles for `sydrel.server`, PostgreSQL, and Nginx-served Vite frontend (`8000` backend, `5173` frontend), hardened least-privilege GitHub Actions permissions, and switched frontend builds to `npm ci`.
+
+- **Optional FastAPI Server (`src/sydrel/server/`):**
+  Consolidated backend reliability evaluation around the standalone core engine.
+
+- Replaced hardcoded secrets and automatic first-user administrator registration with explicit secret validation and administrator bootstrap.
+
+- Added Argon2 password hashing, PyJWT authentication, API key authentication, resource ownership controls, and role-based access control.
+
+- Migrated `backend/main.py` into a legacy compatibility entrypoint.
+
+- **React Dashboard (`frontend/`):**
+  Migrated from Create React App, Ant Design, JavaScript, and Firebase to Vite, React, TypeScript, and Tailwind CSS.
+
+- Aligned frontend API integrations with `/api/v1/*`.
+
+- Removed Firebase dependencies and marked unsupported legacy pages explicitly.
+
+- Updated local backend development configuration to use port `8001`, matching the Vite development proxy.
+
+- Updated frontend container builds to use Node.js 24.
+
+- Consolidated Python dependency management into the root `pyproject.toml`.
+
+- Updated installation scripts and development documentation to use the root project virtual environment.
+
+- Updated Dockerfiles and Compose configuration for the standalone Sydrel server, PostgreSQL, and Nginx-served frontend.
+
+- Added Docker build context exclusions for unnecessary development files, local environments, and common sensitive file patterns.
+
+- Updated documentation to distinguish implemented, experimental, deprecated, unsupported, and planned capabilities.
+
+- Clarified the developer-first product direction, with the standalone Python engine, SDK, CLI, and CI/CD reliability gates as primary interfaces.
+
+### Fixed
+
+- Corrected local frontend-to-backend API proxy configuration.
+
+- Corrected the PostgreSQL SQLAlchemy connection URL to explicitly select the `psycopg2` driver.
+
+- Improved backend Docker dependency installation and package resolution.
+
+- Removed unnecessary legacy dependency declarations.
+
+- Updated vulnerable minimum dependency versions identified during dependency security auditing.
+
+- Improved package installation consistency across local development, CI, and container environments.
+
+- Corrected remediation result reporting so dry runs do not claim verified execution.
+
+- Prevented empty post-remediation verification results from being treated as successful execution.
+
+- Corrected audit model documentation to avoid claiming immutability for mutable audit records.
+
+- Added `notification_only` to the documented remediation result statuses.
 
 ### Security
-- Hardened `src/sydrel/adapters/alerts.py` with webhook URL scheme/host/port/IP SSRF blocking, disabled redirects, and log secret redaction.
-- Blocked `.pkl`/`.joblib` model uploads in `sydrel.server` and `ModelUploadPage.tsx`.
-- Enforced mandatory trusted SHA-256 checksums alongside explicit opt-in for local pickle/joblib loading. Added checksum format validation, constant-time digest comparison, verified-byte deserialization, and artifact security regression tests.
-- Fixed GitHub Actions raw input interpolation (`${{ inputs.* }}` moved to `env:`) and pinned all third-party actions to commit SHAs.
+
+#### Authentication and Authorization
+
+- Enforced strong JWT signing secret requirements in production environments.
+
+- Added explicit administrator bootstrap using a configured bootstrap token.
+
+- Added database locking to protect administrator bootstrap against concurrent initialization requests.
+
+- Ensured public registration creates analyst accounts rather than administrator accounts.
+
+- Implemented Argon2 password hashing.
+
+- Documented the use of SHA-256 digests for server-generated, high-entropy API keys.
+
+- Added regression tests covering API key generation, storage, authentication, revocation, and inactive account restrictions.
+
+- Removed unnecessary API key prefix logging from authentication-related code.
+
+#### Artifact Security
+
+- Blocked `.pkl`, `.pickle`, and `.joblib` uploads through the server API.
+
+- Enforced mandatory trusted SHA-256 checksums alongside explicit opt-in for local pickle and joblib loading.
+
+- Added checksum format validation and constant-time digest comparison.
+
+- Ensured artifact deserialization processes the same bytes that were verified.
+
+- Rejected Skops artifacts containing untrusted types.
+
+- Added artifact security regression tests.
+
+- Documented that checksums verify integrity, not safety or authenticity.
+
+- Documented the current memory requirements of artifact loading.
+
+#### Input and Upload Security
+
+- Separated YAML policy text parsing from filesystem-based policy loading.
+
+- Reduced uncontrolled filesystem path risks in server policy parsing.
+
+- Added server-generated upload filenames and file extension restrictions.
+
+- Enforced upload path containment within configured storage directories.
+
+- Retained bounded streaming upload size controls.
+
+#### Remediation Authorization and Execution
+
+- Prevented execution environment downgrades through caller-supplied overrides.
+
+- Prevented existing live-traffic protections from being disabled through execution overrides.
+
+- Required trusted authorization and valid, scoped `RemediationApproval` records for non-sandbox mutations.
+
+- Ensured caller-supplied boolean approval is insufficient authorization.
+
+- Validated authorization before non-sandbox mutation prechecks.
+
+- Required explicit application and verification callbacks for mutation execution.
+
+- Prevented notification-only execution from invoking mutation callbacks.
+
+- Prevented empty or failed post-verification from reporting successful execution.
+
+- Added thread-safe approval consumption tracking within individual executor instances.
+
+- Prevented concurrent reuse of consumed approvals within the same executor instance.
+
+- Retained consumed approval identifiers after failed execution attempts.
+
+- Added defensive handling of authorization, precheck, application, verification, and rollback callback exceptions.
+
+- Restricted automatic rollback to environments classified as isolated sandboxes.
+
+- Required additional authorization before production or canary rollback operations.
+
+- Corrected dry-run results to avoid claiming verified execution.
+
+- Added regression tests covering environment downgrade attempts, authorization failures, missing callbacks, concurrent approval reuse, verification failures, notification-only execution, and callback exceptions.
+
+#### Webhook and Network Security
+
+- Hardened webhook destination validation to reduce server-side request forgery (SSRF) risks.
+
+- Restricted private, loopback, link-local, and cloud-metadata IP destinations.
+
+- Disabled HTTP redirects during webhook dispatch.
+
+- Added bounded request timeouts and webhook secret redaction.
+
+- Restricted Docker Compose backend and frontend port bindings to localhost.
+
+- Removed direct PostgreSQL host port exposure from the supplied Compose configuration.
+
+#### Dependency and CI/CD Security
+
+- Updated minimum supported dependency versions based on vulnerability audit findings.
+
+- Added automated dependency vulnerability auditing.
+
+- Configured Dependabot for supported dependency ecosystems.
+
+- Hardened GitHub Actions permissions using least-privilege principles.
+
+- Pinned third-party GitHub Actions to commit SHAs.
+
+- Replaced unsafe GitHub Actions input interpolation with environment variable handling.
+
+- Added package artifact validation and installation smoke tests before publishing.
+
+- Configured trusted publishing for the TestPyPI workflow.
+
+### Deprecated
+
+- Legacy standalone `backend/` implementations superseded by `src/sydrel/server/`.
+
+- Legacy prediction compatibility routes.
+
+- Legacy installation instructions and dependency management patterns.
+
+Deprecated functionality is not recommended for new deployments.
+
+### Removed
+
+- Legacy `backend/requirements.txt` dependency manifest.
+
+- Obsolete demo model upload script.
+
+- Firebase authentication dependencies from the frontend.
+
+- Outdated Create React App development instructions.
+
+- Automatic first-user administrator registration.
+
+- Arbitrary pickle and joblib uploads through the server API.
+
+### Documentation
+
+- Updated `README.md` with current architecture, installation instructions, SDK and CLI examples, CI/CD integration, Docker configuration, and product roadmap.
+
+- Updated `SECURITY.md` with authentication controls, API key security rationale, artifact loading restrictions, remediation governance, and Alpha limitations.
+
+- Updated contribution and quick-start documentation.
+
+- Archived obsolete legacy implementation documentation.
+
+- Clarified that reliability scores do not represent predictive accuracy.
+
+- Clarified that incident diagnosis produces evidence-based hypotheses rather than guaranteed causal explanations.
+
+- Documented that successful automated testing and dependency auditing do not constitute independent security certification.
+
+### Known Limitations
+
+Sydrel v0.2.0 is undergoing Alpha-stage stabilization.
+
+- Live production and canary mutation integrations are not supported during Alpha.
+
+- Remediation approval consumption is tracked in memory within individual executor instances.
+
+- Approval replay protection does not persist across executor instances, process restarts, or distributed workers.
+
+- Remediation audit records are not durable, immutable, or tamper-proof.
+
+- Execution and verification callbacks must be trusted.
+
+- Dry-run precheck callbacks must be read-only.
+
+- Environment classification is not a substitute for infrastructure isolation.
+
+- The experimental remediation executor can execute authorized callbacks. Alpha deployment restrictions are operational requirements, not universal technical execution blocks.
+
+- The optional Evidently adapter requires additional compatibility validation.
+
+- Legacy compatibility functionality requires further cleanup.
+
+- Distributed execution, high-throughput workloads, and enterprise-scale deployments have not been fully validated.
+
+- Additional end-to-end functional and database persistence validation is required.
+
+- Official PyPI publication remains pending.
+
+See [SECURITY.md](SECURITY.md) for the complete security policy and deployment limitations.
 
 ---
 
 ## Pre-Refactor Legacy History (`1.0.0` – `1.3.0`)
 
-Historical entries below describe the original pre-core-refactor ML monitoring prototype (CRA frontend, Firebase config, and legacy `backend/` modules prior to `src/sydrel/` consolidation).
+The following historical entries describe the original pre-core-refactor machine learning monitoring prototype, including the Create React App frontend, Firebase configuration, and legacy `backend/` modules.
+
+These historical prototype versions are separate from the current Sydrel package versioning.
 
 ### [1.3.0] — 2024-07-08 (Legacy Prototype)
-- Removed tracked `config/settings.env`, `backend/error.log`, `.vscode/`, and stray folders; parameterized Firebase config (later removed completely in `0.2.0`).
+
+- Removed tracked `config/settings.env`, `backend/error.log`, `.vscode/`, and stray folders.
+- Parameterized Firebase configuration, which was later removed during the `0.2.0` refactor.
 
 ### [1.2.0] — 2024-07-07 (Legacy Prototype)
-- Added legacy `backend/tests/test_monitoring.py`, scheduler logging updates, and `docker/docker-compose.yml` PostgreSQL password parameterization.
+
+- Added legacy `backend/tests/test_monitoring.py`.
+- Updated scheduler logging.
+- Added PostgreSQL password parameterization to Docker Compose.
 
 ### [1.1.0] — 2024-07-01 (Legacy Prototype)
-- Added initial `CONTRIBUTING.md`, `SECURITY.md`, `.env.example`, MIT License, and legacy `backend/tests/test_predictions.py`.
+
+- Added initial `CONTRIBUTING.md`.
+- Added `SECURITY.md`.
+- Added `.env.example`.
+- Added the MIT License.
+- Added legacy `backend/tests/test_predictions.py`.
 
 ### [1.0.0] — 2024-06-01 (Legacy Prototype)
-- Initial repository upload: FastAPI backend + React dashboard prototype for credit-scoring drift and alerts.
+
+- Initial repository upload.
+- FastAPI backend and React dashboard prototype for credit-scoring drift detection and alerts.
+
+---
+
+**Sydrel — The Reliability Layer for AI.**

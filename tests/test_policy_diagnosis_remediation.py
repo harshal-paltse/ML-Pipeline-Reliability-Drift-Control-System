@@ -281,7 +281,19 @@ def test_production_authorization_blocks_missing_boolean_expired_mismatched_and_
 
     # 8. Valid signed approval succeeds once and cannot be reused
     valid = _make_signed_approval(approval_id="apr-valid", now=now)
-    r_ok = exec_engine.execute(plan, dry_run=False, approval=valid, apply_fn=_apply)
+    r_ok = exec_engine.execute(
+        plan,
+        dry_run=False,
+        approval=valid,
+        apply_fn=_apply,
+        verify_fn=lambda: [
+            VerificationCheck(
+                name="health",
+                passed=True,
+                detail="Simulated health verification passed",
+            )
+        ],
+    )
     assert r_ok.status == "verified"
     assert r_ok.approver == "alice@sydrel.dev"
     assert mutated["count"] == 1
@@ -588,3 +600,398 @@ def test_artifact_rejects_unsupported_extension(tmp_path):
 
     with pytest.raises(UnsafeArtifactError, match="Unsupported"):
         SafeArtifactLoader().load(artifact)
+
+
+def test_production_environment_cannot_be_downgraded():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor()
+    plan = executor.plan(
+        _concept_drift_diagnosis(),
+        environment=ExecutionEnvironment.PRODUCTION,
+    )
+    apply_fn = Mock(return_value=True)
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        environment=ExecutionEnvironment.SANDBOX,
+        affects_live_traffic=False,
+        apply_fn=apply_fn,
+        verify_fn=lambda: [VerificationCheck(name="health", passed=True, detail="Passed")],
+    )
+
+    assert result.status == "blocked"
+    apply_fn.assert_not_called()
+
+
+def test_notify_only_never_mutates_state():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor()
+    plan = RemediationPlan(
+        model_name="fraud-detector",
+        model_version="v1",
+        environment=ExecutionEnvironment.PRODUCTION,
+        affects_live_traffic=True,
+        incident_summary="Notification only",
+        recommended_action=RemediationActionType.NOTIFY_ONLY,
+    )
+
+    apply_fn = Mock(return_value=True)
+    rollback_fn = Mock(return_value=True)
+
+    executor.execute(
+        plan,
+        dry_run=False,
+        apply_fn=apply_fn,
+        rollback_fn=rollback_fn,
+    )
+
+    apply_fn.assert_not_called()
+    rollback_fn.assert_not_called()
+
+
+def test_mutation_requires_apply_callback():
+    executor = RemediationExecutor()
+    plan = executor.plan(
+        _concept_drift_diagnosis(),
+        environment=ExecutionEnvironment.SANDBOX,
+        affects_live_traffic=False,
+    )
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        verify_fn=lambda: [VerificationCheck(name="health", passed=True, detail="Passed")],
+    )
+
+    assert result.status == "blocked"
+    assert result.verified is False
+
+
+def test_mutation_requires_verification_callback():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor()
+    plan = executor.plan(
+        _concept_drift_diagnosis(),
+        environment=ExecutionEnvironment.SANDBOX,
+        affects_live_traffic=False,
+    )
+
+    apply_fn = Mock(return_value=True)
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        apply_fn=apply_fn,
+    )
+
+    assert result.status == "blocked"
+    assert result.verified is False
+    apply_fn.assert_not_called()
+
+
+def test_empty_verification_cannot_report_success():
+    executor = RemediationExecutor()
+    plan = executor.plan(
+        _concept_drift_diagnosis(),
+        environment=ExecutionEnvironment.SANDBOX,
+        affects_live_traffic=False,
+    )
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        apply_fn=lambda: True,
+        verify_fn=lambda: [],
+    )
+
+    assert result.status != "verified"
+    assert result.verified is False
+
+
+def test_dry_run_does_not_claim_verified_execution():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor()
+    plan = executor.plan(_concept_drift_diagnosis())
+    apply_fn = Mock(return_value=True)
+
+    result = executor.execute(
+        plan,
+        dry_run=True,
+        apply_fn=apply_fn,
+    )
+
+    assert result.status == "dry_run_passed"
+    assert result.verified is False
+    apply_fn.assert_not_called()
+
+
+def test_unauthorized_execution_never_runs_precheck():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor()
+    plan = executor.plan(_concept_drift_diagnosis())
+
+    precheck_fn = Mock(return_value=[])
+    apply_fn = Mock(return_value=True)
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        precheck_fn=precheck_fn,
+        apply_fn=apply_fn,
+        verify_fn=lambda: [VerificationCheck(name="health", passed=True, detail="Passed")],
+    )
+
+    assert result.status == "blocked"
+    precheck_fn.assert_not_called()
+    apply_fn.assert_not_called()
+
+
+def test_concurrent_approval_cannot_be_consumed_twice():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event, Lock
+
+    executor = RemediationExecutor(signing_key=_TEST_SIGNING_KEY)
+    plan = executor.plan(_concept_drift_diagnosis())
+    approval = _make_signed_approval()
+
+    first_entered = Event()
+    release_first = Event()
+    counter_lock = Lock()
+    applied_count = 0
+
+    def first_precheck():
+        first_entered.set()
+        if not release_first.wait(timeout=10):
+            raise RuntimeError("Timed out waiting for concurrent request")
+        return []
+
+    def apply():
+        nonlocal applied_count
+        with counter_lock:
+            applied_count += 1
+        return True
+
+    def verify():
+        return [
+            VerificationCheck(
+                name="health",
+                passed=True,
+                detail="Simulated verification passed",
+            )
+        ]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(
+            executor.execute,
+            plan,
+            dry_run=False,
+            approval=approval,
+            precheck_fn=first_precheck,
+            apply_fn=apply,
+            verify_fn=verify,
+        )
+
+        try:
+            assert first_entered.wait(timeout=10)
+
+            second = pool.submit(
+                executor.execute,
+                plan,
+                dry_run=False,
+                approval=approval,
+                apply_fn=apply,
+                verify_fn=verify,
+            )
+
+            second_result = second.result(timeout=10)
+        finally:
+            release_first.set()
+
+        first_result = first.result(timeout=10)
+
+    statuses = sorted([first_result.status, second_result.status])
+
+    assert applied_count == 1
+    assert statuses == ["blocked", "verified"]
+
+
+@pytest.mark.parametrize("stage", ["precheck", "apply", "verify", "rollback"])
+def test_remediation_callback_exceptions_fail_closed(stage):
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor()
+    plan = executor.plan(
+        _concept_drift_diagnosis(),
+        environment=ExecutionEnvironment.SANDBOX,
+        affects_live_traffic=False,
+    )
+
+    precheck_fn = Mock(return_value=[])
+    apply_fn = Mock(return_value=True)
+    verify_fn = Mock(
+        return_value=[
+            VerificationCheck(
+                name="health",
+                passed=True,
+                detail="Simulated verification passed",
+            )
+        ]
+    )
+    rollback_fn = Mock(return_value=True)
+
+    callbacks = {
+        "precheck": precheck_fn,
+        "apply": apply_fn,
+        "verify": verify_fn,
+        "rollback": rollback_fn,
+    }
+
+    callbacks[stage].side_effect = RuntimeError("Simulated callback failure")
+
+    if stage == "rollback":
+        verify_fn.return_value = [
+            VerificationCheck(
+                name="health",
+                passed=False,
+                detail="Simulated verification failure",
+            )
+        ]
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        precheck_fn=precheck_fn,
+        apply_fn=apply_fn,
+        verify_fn=verify_fn,
+        rollback_fn=rollback_fn,
+    )
+
+    assert result.verified is False
+    assert result.status != "verified"
+    assert len(executor.audit_log) == 1
+
+    if stage == "precheck":
+        assert result.status == "blocked"
+        apply_fn.assert_not_called()
+        verify_fn.assert_not_called()
+        rollback_fn.assert_not_called()
+
+    if stage == "apply":
+        verify_fn.assert_not_called()
+
+    if stage == "rollback":
+        assert result.rolled_back is False
+        rollback_fn.assert_called_once()
+
+
+def test_authorization_verifier_exception_blocks_execution():
+    from unittest.mock import Mock
+
+    verifier = Mock(side_effect=RuntimeError("Simulated authorization failure"))
+
+    executor = RemediationExecutor(authorization_verifier=verifier)
+    plan = executor.plan(_concept_drift_diagnosis())
+    approval = _make_signed_approval()
+
+    precheck = Mock(return_value=[])
+    apply = Mock(return_value=True)
+    verify = Mock(return_value=[])
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        approval=approval,
+        precheck_fn=precheck,
+        apply_fn=apply,
+        verify_fn=verify,
+    )
+
+    verifier.assert_called_once()
+    assert result.status == "blocked"
+    assert result.verified is False
+    assert len(executor.audit_log) == 1
+
+    precheck.assert_not_called()
+    apply.assert_not_called()
+    verify.assert_not_called()
+
+
+def test_production_verification_exception_requires_rollback_approval():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor(signing_key=_TEST_SIGNING_KEY)
+    plan = executor.plan(_concept_drift_diagnosis())
+    approval = _make_signed_approval()
+
+    rollback = Mock(return_value=True)
+
+    result = executor.execute(
+        plan,
+        dry_run=False,
+        approval=approval,
+        apply_fn=lambda: True,
+        verify_fn=Mock(side_effect=RuntimeError("Simulated verification failure")),
+        rollback_fn=rollback,
+    )
+
+    assert result.status == "verification_failed_rollback_required"
+    assert result.verified is False
+    assert result.rolled_back is False
+    assert result.rollback_approval_required is True
+    assert result.rollback_plan is not None
+    assert result.rollback_plan.requires_approval is True
+    assert len(executor.audit_log) == 1
+
+    rollback.assert_not_called()
+
+
+def test_failed_execution_does_not_release_consumed_approval():
+    from unittest.mock import Mock
+
+    executor = RemediationExecutor(signing_key=_TEST_SIGNING_KEY)
+    plan = executor.plan(_concept_drift_diagnosis())
+    approval = _make_signed_approval()
+
+    verify = Mock(
+        return_value=[
+            VerificationCheck(
+                name="health",
+                passed=True,
+                detail="Simulated verification passed",
+            )
+        ]
+    )
+
+    first = executor.execute(
+        plan,
+        dry_run=False,
+        approval=approval,
+        apply_fn=Mock(side_effect=RuntimeError("Simulated apply failure")),
+        verify_fn=verify,
+    )
+
+    assert first.status == "failed"
+    assert first.verified is False
+
+    second_apply = Mock(return_value=True)
+
+    second = executor.execute(
+        plan,
+        dry_run=False,
+        approval=approval,
+        apply_fn=second_apply,
+        verify_fn=verify,
+    )
+
+    assert second.status == "blocked"
+    assert second.verified is False
+    assert len(executor.audit_log) == 2
+
+    second_apply.assert_not_called()
+    verify.assert_not_called()

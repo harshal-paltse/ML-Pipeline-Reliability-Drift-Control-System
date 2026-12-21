@@ -110,7 +110,7 @@ class RemediationPlan(BaseModel):
 
 
 class RemediationAuditRecord(BaseModel):
-    """Immutable audit log entry capturing remediation decision and execution outcome."""
+    """Audit log entry capturing remediation decision and execution outcome."""
 
     model_config = ConfigDict(protected_namespaces=())
 
@@ -144,7 +144,7 @@ class RemediationResult(BaseModel):
     environment: ExecutionEnvironment = ExecutionEnvironment.PRODUCTION
     effective_environment: ExecutionEnvironment = ExecutionEnvironment.PRODUCTION
     affects_live_traffic: bool = True
-    status: str  # dry_run_passed | verified | rolled_back | verification_failed_rollback_required | blocked | failed
+    status: str  # dry_run_passed | notification_only | verified | rolled_back | verification_failed_rollback_required | blocked | failed
     dry_run: bool
     preconditions_met: bool
     verified: bool

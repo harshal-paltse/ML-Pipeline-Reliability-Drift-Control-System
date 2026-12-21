@@ -67,7 +67,9 @@ def verify_approval_signature(approval: RemediationApproval, signing_key: str) -
 class SafeArtifactLoader:
     """
     Loads model artifacts safely by default.
-    Blocks pickle/joblib deserialization unless explicitly opted in AND checksum-verified.
+
+    Pickle/joblib artifacts require explicit opt-in and a SHA-256
+    checksum obtained from a trusted source.
     """
 
     SAFE_EXTENSIONS = {".skops", ".json"}
@@ -80,27 +82,53 @@ class SafeArtifactLoader:
         expected_sha256: str | None = None,
         allow_unsafe_pickle: bool = False,
     ) -> Any:
+        import io
+        import json
+        import re
+
         p = Path(path)
+
         if not p.exists() or not p.is_file():
             raise FileNotFoundError(f"Artifact not found: {p}")
 
-        if expected_sha256 is not None:
-            actual = compute_sha256(p)
-            if actual.lower() != expected_sha256.lower():
-                raise UnsafeArtifactError(
-                    f"SHA-256 checksum mismatch for {p.name}: expected {expected_sha256}, got {actual}."
-                )
-
         ext = p.suffix.lower()
+
+        if ext not in self.SAFE_EXTENSIONS | self.UNSAFE_PICKLE_EXTENSIONS:
+            raise UnsafeArtifactError(f"Unsupported artifact extension '{ext}'.")
+
         if ext in self.UNSAFE_PICKLE_EXTENSIONS:
             if not allow_unsafe_pickle:
                 raise UnsafeArtifactError(
-                    f"Refusing to deserialize '{p.name}' ({ext}) because pickle/joblib can execute arbitrary code. "
-                    "Use .skops/.onnx or prediction telemetry instead, or pass allow_unsafe_pickle=True for trusted artifacts."
+                    f"Refusing to deserialize '{p.name}' ({ext}) "
+                    "because pickle/joblib can execute arbitrary code. "
+                    "Use .skops or prediction telemetry instead."
                 )
+
+            if expected_sha256 is None:
+                raise UnsafeArtifactError(
+                    "A trusted SHA-256 checksum is required for pickle/joblib artifacts."
+                )
+
+        if expected_sha256 is not None:
+            if not isinstance(expected_sha256, str) or not re.fullmatch(
+                r"[0-9a-fA-F]{64}", expected_sha256
+            ):
+                raise UnsafeArtifactError(
+                    "Invalid SHA-256 checksum: expected 64 hexadecimal characters."
+                )
+
+        content = p.read_bytes()
+
+        if expected_sha256 is not None:
+            actual = hashlib.sha256(content).hexdigest()
+
+            if not hmac.compare_digest(actual, expected_sha256.lower()):
+                raise UnsafeArtifactError(f"SHA-256 checksum mismatch for {p.name}.")
+
+        if ext in self.UNSAFE_PICKLE_EXTENSIONS:
             import joblib
 
-            return joblib.load(p)
+            return joblib.load(io.BytesIO(content))
 
         if ext == ".skops":
             try:
@@ -109,17 +137,18 @@ class SafeArtifactLoader:
                 raise ImportError(
                     "Install `sydrel[safe-models]` (skops) to load .skops files."
                 ) from exc
-            untrusted = skops_io.get_untrusted_types(file=p)
+
+            untrusted = skops_io.get_untrusted_types(data=content)
+
             if untrusted:
                 raise UnsafeArtifactError(
                     f"Refusing to load .skops file containing untrusted types: {untrusted}"
                 )
-            return skops_io.load(p, trusted=[])
+
+            return skops_io.loads(content, trusted=[])
 
         if ext == ".json":
-            import json
-
-            return json.loads(p.read_text(encoding="utf-8"))
+            return json.loads(content.decode("utf-8"))
 
         raise UnsafeArtifactError(f"Unsupported artifact extension '{ext}'.")
 

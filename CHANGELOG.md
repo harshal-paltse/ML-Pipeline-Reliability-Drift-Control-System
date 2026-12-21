@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Security
 - Hardened `src/sydrel/adapters/alerts.py` with webhook URL scheme/host/port/IP SSRF blocking, disabled redirects, and log secret redaction.
 - Blocked `.pkl`/`.joblib` model uploads in `sydrel.server` and `ModelUploadPage.tsx`.
+- Enforced mandatory trusted SHA-256 checksums alongside explicit opt-in for local pickle/joblib loading. Added checksum format validation, constant-time digest comparison, verified-byte deserialization, and artifact security regression tests.
 - Fixed GitHub Actions raw input interpolation (`${{ inputs.* }}` moved to `env:`) and pinned all third-party actions to commit SHAs.
 
 ---

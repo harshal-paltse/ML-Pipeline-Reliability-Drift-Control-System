@@ -316,3 +316,77 @@ def test_viewer_role_blocked_from_mutations(tmp_path: Path):
             ).status_code
             == 403
         )
+
+
+def test_api_key_storage_and_authentication_guards(
+    api_client: TestClient,
+    tmp_path: Path,
+):
+    from sydrel.server.db import ApiKey
+    from sydrel.server.security import hash_api_key
+
+    registration = api_client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "key_security_user",
+            "email": "key_security@example.com",
+            "password": "TestPassword123!",
+        },
+    )
+    assert registration.status_code == 200
+
+    headers = {"Authorization": f"Bearer {registration.json()['access_token']}"}
+
+    response = api_client.post(
+        "/api/v1/api-keys",
+        json={"name": "security-test-key"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+
+    raw_key = response.json()["key"]
+    key_id = response.json()["id"]
+
+    key_headers = {"X-API-Key": raw_key}
+
+    assert api_client.get("/api/v1/models", headers=key_headers).status_code == 200
+
+    assert (
+        api_client.get(
+            "/api/v1/models",
+            headers={"X-API-Key": raw_key + "invalid"},
+        ).status_code
+        == 401
+    )
+
+    keys = api_client.get("/api/v1/api-keys", headers=headers)
+    assert keys.status_code == 200
+
+    for item in keys.json():
+        assert "key" not in item
+        assert "key_hash" not in item
+
+    assert raw_key not in keys.text
+
+    db_url = f"sqlite:///{tmp_path / 'server_test.db'}"
+    engine, session_factory = create_db_session_factory(db_url)
+
+    try:
+        with session_factory() as db:
+            stored = db.query(ApiKey).filter(ApiKey.id == key_id).one()
+
+            assert stored.key_hash == hash_api_key(raw_key)
+            assert stored.key_hash != raw_key
+            assert stored.key_prefix == raw_key[:12]
+
+            owner = db.query(User).filter(User.id == stored.user_id).one()
+
+            owner.is_active = False
+            db.commit()
+
+        assert api_client.get("/api/v1/models", headers=key_headers).status_code == 401
+
+        assert api_client.get("/api/v1/models", headers=headers).status_code == 401
+
+    finally:
+        engine.dispose()

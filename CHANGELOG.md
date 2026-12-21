@@ -107,6 +107,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
+- **Legacy Prediction Telemetry Isolation:**
+  Removed implicit monitored-model creation and inference telemetry persistence from the deprecated prediction compatibility endpoint. Demonstration predictions no longer contaminate monitoring data belonging to existing models or other users. Writer authorization, request validation, response schema, and deterministic scoring are retained. Added multi-user regression coverage.
+
 #### Authentication and Authorization
 
 - Enforced strong JWT signing secret requirements in production environments.
@@ -223,15 +226,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Deprecated
 
-- Legacy standalone `backend/` implementations superseded by `src/sydrel/server/`.
+- The legacy `/api/v1/predictions/predict` endpoint remains available as an authenticated demonstration-only compatibility interface. It no longer persists inference telemetry or automatically creates monitored models. Use `/api/v1/telemetry/ingest` for supported monitoring workflows. Demonstration scoring is not intended for real-world credit decisions.
 
-- Legacy prediction compatibility routes.
+- Legacy standalone `backend/` implementations superseded by `src/sydrel/server/`.
 
 - Legacy installation instructions and dependency management patterns.
 
 Deprecated functionality is not recommended for new deployments.
 
 ### Removed
+
+- Removed obsolete, unmounted legacy backend modules: `backend/auth.py`, `backend/pipeline_routes.py`, and `backend/pipeline_analyzer.py`. Supported authentication, reliability evaluation, and diagnosis remain available through the standalone Sydrel server.
 
 - Legacy `backend/requirements.txt` dependency manifest.
 
@@ -283,7 +288,9 @@ Sydrel v0.2.0 is undergoing Alpha-stage stabilization.
 
 - The optional Evidently adapter requires additional compatibility validation.
 
-- Legacy compatibility functionality requires further cleanup.
+- Remaining legacy compatibility functionality requires further cleanup.
+
+- Previously persisted demonstration telemetry is not automatically removed or repaired by the legacy prediction isolation fix.
 
 - Distributed execution, high-throughput workloads, and enterprise-scale deployments have not been fully validated.
 

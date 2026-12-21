@@ -7,6 +7,7 @@ import hmac
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Any, Callable
 
 from sydrel.core.types import utc_now
@@ -190,6 +191,7 @@ class RemediationExecutor:
         self._authorization_verifier = authorization_verifier
         self._clock = clock or utc_now
         self._consumed_approvals: set[str] = set()
+        self._approval_lock = Lock()
         self.audit_log: list[RemediationAuditRecord] = []
 
     @property
@@ -483,15 +485,87 @@ class RemediationExecutor:
              - Isolated sandbox: allow automatic rollback_fn.
              - Canary/production: stop without automatic rollback and request rollback approval.
         """
-        req_env = environment if environment is not None else plan.environment
-        live_traffic = (
-            affects_live_traffic
-            if affects_live_traffic is not None
-            else (plan.affects_live_traffic or req_env != ExecutionEnvironment.SANDBOX)
+        environment_rank = {
+            ExecutionEnvironment.SANDBOX: 0,
+            ExecutionEnvironment.CANARY: 1,
+            ExecutionEnvironment.PRODUCTION: 2,
+        }
+
+        req_env = max(
+            plan.environment,
+            environment if environment is not None else plan.environment,
+            key=lambda value: environment_rank[value],
         )
+        live_traffic = (
+            plan.affects_live_traffic
+            or affects_live_traffic is True
+            or req_env == ExecutionEnvironment.PRODUCTION
+        )
+
         effective_env, is_isolated_sandbox = _resolve_effective_environment(req_env, live_traffic)
 
-        checks = list(precheck_fn()) if precheck_fn is not None else []
+        def blocked(message: str) -> RemediationResult:
+            return self._record_outcome(
+                plan=plan,
+                effective_env=effective_env,
+                live_traffic=live_traffic,
+                dry_run=dry_run,
+                approval=approval,
+                status="blocked",
+                preconditions_met=False,
+                verified=False,
+                message=message,
+            )
+
+        if (
+            environment is not None
+            and environment_rank[environment] < environment_rank[plan.environment]
+        ):
+            return blocked("Remediation environment downgrade is prohibited.")
+
+        if plan.affects_live_traffic and affects_live_traffic is False:
+            return blocked("Live-traffic protection cannot be disabled.")
+
+        is_mutating = plan.recommended_action != RemediationActionType.NOTIFY_ONLY
+
+        if not dry_run and not is_mutating:
+            return self._record_outcome(
+                plan=plan,
+                effective_env=effective_env,
+                live_traffic=live_traffic,
+                dry_run=False,
+                approval=None,
+                status="notification_only",
+                preconditions_met=False,
+                verified=False,
+                message="Notification-only recommendation; no callbacks executed.",
+            )
+
+        if not dry_run and is_mutating:
+            if not is_isolated_sandbox:
+                with self._approval_lock:
+                    try:
+                        auth_ok, reason = self._validate_authorization(
+                            plan, effective_env, approval, approved
+                        )
+                    except Exception:
+                        return blocked("Authorization verification failed. Execution denied.")
+                    if not auth_ok:
+                        return blocked(reason or "Remediation authorization denied.")
+
+                    if apply_fn is None or verify_fn is None:
+                        return blocked("Mutation requires both apply_fn and verify_fn callbacks.")
+
+                    assert approval is not None
+                    self._consumed_approvals.add(approval.approval_id)
+
+            elif apply_fn is None or verify_fn is None:
+                return blocked("Mutation requires both apply_fn and verify_fn callbacks.")
+
+        try:
+            checks = list(precheck_fn()) if precheck_fn is not None else []
+        except Exception:
+            return blocked("Precheck callback failed. Execution blocked.")
         if not all(c.passed for c in checks):
             return self._record_outcome(
                 plan=plan,
@@ -515,32 +589,30 @@ class RemediationExecutor:
                 approval=approval,
                 status="dry_run_passed",
                 preconditions_met=True,
-                verified=True,
+                verified=False,
                 checks=checks,
                 message=f"Dry-run passed for action '{plan.recommended_action.value}' in '{effective_env.value}'. No state mutated.",
             )
 
-        is_mutating = plan.recommended_action != RemediationActionType.NOTIFY_ONLY
-        if is_mutating and not is_isolated_sandbox:
-            auth_ok, reason = self._validate_authorization(plan, effective_env, approval, approved)
-            if not auth_ok:
+        if apply_fn is not None:
+            try:
+                applied = apply_fn()
+            except Exception:
                 return self._record_outcome(
                     plan=plan,
                     effective_env=effective_env,
                     live_traffic=live_traffic,
                     dry_run=False,
                     approval=approval,
-                    status="blocked",
+                    status="failed",
                     preconditions_met=True,
                     verified=False,
                     checks=checks,
-                    message=reason or "Remediation authorization denied.",
+                    message=(
+                        "Apply callback failed. Mutation state is uncertain. "
+                        "Manual investigation required."
+                    ),
                 )
-            assert approval is not None
-            self._consumed_approvals.add(approval.approval_id)
-
-        if apply_fn is not None:
-            applied = apply_fn()
             if not applied:
                 return self._record_outcome(
                     plan=plan,
@@ -555,23 +627,33 @@ class RemediationExecutor:
                     message=f"Execution of '{plan.recommended_action.value}' returned False.",
                 )
 
-        post_checks = (
-            list(verify_fn())
-            if verify_fn is not None
-            else [
+        assert verify_fn is not None
+        try:
+            post_checks = list(verify_fn())
+        except Exception:
+            post_checks = [
                 VerificationCheck(
-                    name="default_post_check",
-                    passed=True,
-                    detail="No post-verification hook provided; action completed.",
+                    name="verification_callback",
+                    passed=False,
+                    detail="Verification callback failed.",
                 )
             ]
-        )
         all_checks = [*checks, *post_checks]
-        verified = all(c.passed for c in post_checks)
+        verified = bool(post_checks) and all(c.passed for c in post_checks)
 
         if not verified:
             if is_isolated_sandbox:
-                rb_ok = rollback_fn() if rollback_fn is not None else False
+                try:
+                    rb_ok = rollback_fn() is True if rollback_fn is not None else False
+                except Exception:
+                    rb_ok = False
+                    all_checks.append(
+                        VerificationCheck(
+                            name="rollback_callback",
+                            passed=False,
+                            detail="Rollback callback failed. State is uncertain.",
+                        )
+                    )
                 return self._record_outcome(
                     plan=plan,
                     effective_env=effective_env,

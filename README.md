@@ -1,279 +1,1318 @@
 <p align="center">
   <img src="./sydrel-logo2.png" alt="Sydrel" width="500">
 </p>
+
 <h3 align="center">The Reliability Layer for AI.</h3>
-<p align="center">Open-source, telemetry-first reliability infrastructure for detecting, diagnosing, and safely gating tabular ML pipeline issues in CI/CD and production.</p>
 
 <p align="center">
-  <a href="https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml"><img src="https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml/badge.svg?branch=feat%2Fsydrel-core-engine" alt="CI" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0D7377" alt="MIT" /></a>
-  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python" />
-  <img src="https://img.shields.io/badge/FastAPI-0.104+-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/React-18-20232A?logo=react" alt="React" />
+  Open-source, telemetry-first reliability infrastructure for detecting,
+  diagnosing, and gating machine learning pipeline failures.
 </p>
+
 <p align="center">
+  <a href="https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml">
+    <img src="https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-0D7377" alt="MIT License">
+  </a>
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Version-0.2.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Status-Alpha-orange" alt="Alpha">
+  <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-20232A?logo=react" alt="React">
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
   <a href="#five-minute-quick-start">Quick Start</a> ·
-  <a href="#python-sdk-monitor">Python SDK</a> ·
+  <a href="#python-sdk">Python SDK</a> ·
   <a href="#cli-reference">CLI</a> ·
-  <a href="#capability-status">Status</a> ·
+  <a href="#cicd-integration">CI/CD</a> ·
   <a href="#architecture">Architecture</a> ·
-  <a href="#optional-server--dashboard">Server & UI</a> ·
-  <a href="#security--governance">Security</a>
+  <a href="#optional-server--dashboard">Dashboard</a> ·
+  <a href="#security--governance">Security</a> ·
+  <a href="#roadmap">Roadmap</a>
 </p>
 
 ---
 
 ## Overview
 
-Machine learning pipelines fail silently when schemas break, upstream distributions shift, confidence degrades, or ground-truth performance drops. **Sydrel** provides one unified, telemetry-first reliability engine across:
+Machine learning pipelines can fail silently.
 
-1. **Standalone Python Library & SDK** (`sydrel.Monitor`, zero web/DB dependencies)
-2. **Typer + Rich CLI** (`sydrel init`, `profile`, `policy-validate`, `check`, `diagnose`, `serve`)
-3. **Declarative Policy & CI/CD Gates** (`ReliabilityPolicy`, `PolicyEngine`, `.github/actions/sydrel-gate/`)
-4. **Evidence-Based Incident Diagnosis & Governed Remediation Planning** (`DiagnosisEngine`, `RemediationExecutor`)
-5. **Optional Centralized Server & React Dashboard** (`sydrel.server`, `frontend/`)
+Changes in input data, broken schemas, missing values,
+distribution shifts, declining model confidence, and
+degrading predictive performance can reduce the reliability
+of machine learning systems without immediately triggering
+traditional infrastructure alerts.
 
-> **Pre-Release Stage (`0.2.0`):** Sydrel `0.2.0` is under active stabilization on branch `feat/sydrel-core-engine` and is **not yet published to PyPI**. Install from source inside an isolated virtual environment (`.venv`). See [Capability Status](#capability-status) for implemented vs. experimental/unsupported features.
+**Sydrel** is an open-source, developer-first reliability
+toolkit designed to help engineering teams detect,
+understand, and prevent machine learning pipeline failures.
+
+Sydrel combines data quality validation, statistical drift
+detection, model performance evaluation, declarative
+reliability policies, evidence-based incident diagnosis,
+and CI/CD reliability gates into a unified engine.
+
+Its core functionality operates independently of web servers,
+databases, dashboards, and cloud infrastructure.
+
+> **Release Status — v0.2.0 Alpha**
+>
+> Sydrel is currently undergoing active stabilization.
+> Version 0.2.0 has not yet been published to PyPI.
+> Install from source for development and evaluation.
+> Production readiness, distributed execution, and
+> enterprise-scale operation have not been fully validated.
+
+---
+
+## Why Sydrel?
+
+Traditional monitoring tools primarily focus on infrastructure
+availability, application errors, latency, and resource usage.
+
+Machine learning systems require additional reliability checks.
+
+| Reliability Problem | Sydrel Capability |
+|---|---|
+| Unexpected input schema changes | Schema validation |
+| Missing or invalid feature values | Data quality checks |
+| Changing feature distributions | Statistical drift detection |
+| Declining predictive performance | Model performance evaluation |
+| Unreliable prediction confidence | Confidence and calibration analysis |
+| Unsafe model promotion | Policy-based CI/CD reliability gates |
+| Difficult incident investigation | Evidence-based incident diagnosis |
+| Uncontrolled remediation | Governed remediation planning |
+
+Sydrel is designed to complement existing MLOps and
+observability infrastructure rather than replace it.
+
+---
+
+## Core Features
+
+### Data Quality Validation
+
+- Schema consistency checks.
+- Missing-value detection.
+- Data type validation.
+- Feature range validation.
+- Batch-level quality evaluation.
+
+### Statistical Drift Detection
+
+- Kolmogorov-Smirnov tests.
+- Wasserstein distance.
+- Population Stability Index (PSI).
+- Chi-square tests.
+- Jensen-Shannon divergence.
+- Benjamini-Hochberg false discovery rate correction.
+- Feature-level and dataset-level drift reporting.
+
+### Model Performance Evaluation
+
+- Ground-truth-based performance evaluation.
+- Prediction confidence monitoring.
+- Calibration metrics.
+- Expected Calibration Error (ECE).
+- Brier score.
+- Feature importance stability analysis when data is available.
+
+Ground-truth labels are required for supervised performance
+metrics. Prediction confidence and reliability scores must
+not be interpreted as model accuracy.
+
+### Composite Reliability Score
+
+- Unified reliability score from 0 to 100.
+- Weighted reliability components.
+- Health classification.
+- Structured evaluation reports.
+
+The reliability score summarizes configured reliability
+signals and is not a guarantee of predictive accuracy,
+model safety, or production readiness.
+
+### Declarative Reliability Policies
+
+- YAML-based reliability policies.
+- Configurable reliability thresholds.
+- Custom reliability rules.
+- PASS, WARN, and FAIL gate decisions.
+- Strict CI/CD enforcement.
+- Machine-readable evaluation reports.
+
+### Evidence-Based Incident Diagnosis
+
+- Ranked root-cause hypotheses.
+- Correlation of reliability signals.
+- Incident summaries.
+- Recommended remediation actions.
+
+Diagnosis results represent evidence-based hypotheses,
+not guaranteed causal explanations.
+
+### Governed Remediation Planning
+
+- Remediation recommendations.
+- Dry-run evaluation.
+- Environment-aware execution restrictions.
+- Scoped authorization.
+- Explicit application and verification callbacks.
+- Isolated sandbox rollback support.
+- In-memory execution audit records.
+
+Live production and canary mutation integrations are not
+supported during the Alpha release.
+
+### Developer-First Interfaces
+
+- Standalone Python library.
+- Python SDK.
+- Command-line interface.
+- Reusable GitHub Actions reliability gate.
+- Optional REST API.
+- Optional web dashboard.
+
+---
+
+## How It Works
+
+```text
+Reference Dataset          Current Dataset / Telemetry
+        |                             |
+        +-------------+---------------+
+                      |
+                      v
+            Sydrel Reliability Engine
+                      |
+        +-------------+-------------+
+        |             |             |
+        v             v             v
+   Data Quality     Drift       Performance
+     Checks        Detection     Evaluation
+        |             |             |
+        +-------------+-------------+
+                      |
+                      v
+              Reliability Score
+                      |
+                      v
+              Policy Evaluation
+                      |
+          +-----------+-----------+
+          |           |           |
+         PASS        WARN        FAIL
+          |           |           |
+          +-----------+-----------+
+                      |
+                      v
+              Incident Diagnosis
+                      |
+                      v
+            Remediation Recommendations
+```
+
+The same reliability engine is reused across the Python SDK,
+CLI, CI/CD integration, and optional server.
 
 ---
 
 ## Five-Minute Quick Start
 
-Requires **Python 3.11+** and **Git** (plus **Node.js 20+** only if running the optional React UI).
+### Prerequisites
+
+- Python 3.11 or newer.
+- Git.
+- Node.js 24 recommended for the optional dashboard.
+- Docker and Docker Compose only for containerized deployment.
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/harshal-paltse/sydrel.git
 cd sydrel
-git checkout feat/sydrel-core-engine
+git checkout main
+```
 
+### 2. Create a Virtual Environment
+
+```bash
 python -m venv .venv
 ```
 
-Activate the virtual environment:
-- **Linux / macOS:** `source .venv/bin/activate`
-- **Windows PowerShell:** `.\.venv\Scripts\Activate.ps1`
-
-Install Sydrel with CLI support (or add `server,safe-models,dev` extras as needed):
+Linux / macOS:
 
 ```bash
-pip install --upgrade pip
-pip install -e ".[cli]"
+source .venv/bin/activate
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+### 3. Install Sydrel
+
+Install with CLI support:
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install -e ".[cli]"
+```
+
+Verify the installation:
+
+```bash
 sydrel version
 ```
 
-Run a complete local reliability check using synthetic CSV data:
+Alternatively:
 
 ```bash
-python - <<'PY'
+python -m sydrel.cli version
+```
+
+### 4. Generate Example Data
+
+Create a file named `generate_example.py`:
+
+```python
 import pandas as pd
 
-ref = pd.DataFrame({
+reference = pd.DataFrame({
     "income": [50000 + (i % 10) * 1000 for i in range(200)],
     "age": [25 + (i % 20) for i in range(200)],
 })
-cur = pd.DataFrame({
+
+current = pd.DataFrame({
     "income": [50000 + (i % 10) * 1000 for i in range(120)],
     "age": [25 + (i % 20) for i in range(120)],
     "prediction": [i % 2 for i in range(120)],
     "actual": [i % 2 for i in range(120)],
     "confidence": [0.91] * 120,
 })
-ref.to_csv("ref.csv", index=False)
-cur.to_csv("cur.csv", index=False)
-PY
 
+reference.to_csv("ref.csv", index=False)
+current.to_csv("cur.csv", index=False)
+
+print("Example datasets generated successfully.")
+```
+
+Run:
+
+```bash
+python generate_example.py
+```
+
+These datasets contain synthetic predictions and labels
+for demonstrating the reliability workflow. They do not
+represent a trained or independently evaluated model.
+
+### 5. Initialize a Reliability Policy
+
+```bash
 sydrel init --model-name credit-risk --out sydrel.yaml
+```
+
+Validate the policy:
+
+```bash
 sydrel policy-validate sydrel.yaml
+```
+
+### 6. Build a Reference Profile
+
+```bash
 sydrel profile ref.csv --model-name credit-risk --model-version v1 --out reference_profile.json
+```
+
+### 7. Run a Reliability Check
+
+```bash
 sydrel check cur.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence
 ```
 
-`sydrel check` exits `0` on `PASS`/`WARN` and exits `1` when a blocking reliability SLO fails (or on `WARN` with `--strict`), allowing CI/CD workflows to gate model promotion automatically.
+Generate a JSON report:
+
+```bash
+sydrel check cur.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence --format json --out-file reliability-report.json
+```
+
+### 8. Diagnose Reliability Issues
+
+```bash
+sydrel diagnose cur.csv --reference reference_profile.json --policy sydrel.yaml --pred-col prediction --target-col actual --conf-col confidence
+```
+
+Sydrel evaluates the available reliability signals,
+applies the configured policy, and produces a structured
+gate decision and incident diagnosis.
 
 ---
 
-## Python SDK (`Monitor`)
+## Installation Options
 
-Use `sydrel.Monitor` directly in Python pipelines or automated tests without FastAPI, SQLAlchemy, PostgreSQL, or Docker:
+Sydrel uses optional dependency groups so that developers
+can install only the capabilities they need.
+
+| Installation | Purpose |
+|---|---|
+| `pip install -e .` | Standalone reliability engine and SDK |
+| `pip install -e ".[cli]"` | CLI and reporting tools |
+| `pip install -e ".[parquet]"` | Parquet dataset support |
+| `pip install -e ".[server]"` | Optional FastAPI server |
+| `pip install -e ".[server,postgres]"` | Server with PostgreSQL support |
+| `pip install -e ".[safe-models]"` | Optional safer model artifact support |
+| `pip install -e ".[evidently]"` | Experimental Evidently adapter |
+| `pip install -e ".[dev]"` | Development and testing tools |
+| `pip install -e ".[all]"` | Bundled supported runtime extras |
+
+The Evidently adapter requires additional compatibility
+validation and is not required by the core reliability engine.
+
+---
+
+## Python SDK
+
+Use `sydrel.Monitor` directly inside Python pipelines,
+notebooks, automated tests, and model evaluation workflows.
+
+The standalone SDK does not require FastAPI, SQLAlchemy,
+PostgreSQL, or Docker.
 
 ```python
 import pandas as pd
+
 from sydrel import GateStatus, Monitor, ReliabilityPolicy
 
-ref_df = pd.read_csv("ref.csv")
-cur_df = pd.read_csv("cur.csv")
+reference_df = pd.read_csv("ref.csv")
+current_df = pd.read_csv("cur.csv")
 
 monitor = Monitor(
-    ref_df,
+    reference_df,
     policy=ReliabilityPolicy(model_name="credit-risk"),
     model_name="credit-risk",
     model_version="v1",
 )
 
 bundle = monitor.check(
-    cur_df,
-    y_pred=cur_df["prediction"].tolist(),
-    y_true=cur_df["actual"].tolist(),
-    confidences=cur_df["confidence"].tolist(),
+    current_df,
+    y_pred=current_df["prediction"].tolist(),
+    y_true=current_df["actual"].tolist(),
+    confidences=current_df["confidence"].tolist(),
 )
 
-print("Health score:", round(bundle.report.health_score, 2), bundle.report.status.value)
-print("Gate:", bundle.gate.status.value, "exit_code=", bundle.gate.exit_code)
-print("Diagnosis incident:", bundle.diagnosis.is_incident)
-print("Recommended plan:", bundle.remediation_plan.recommended_action.value)
+print("Health score:", round(bundle.report.health_score, 2))
+print("Health status:", bundle.report.status.value)
+print("Gate:", bundle.gate.status.value)
+print("Exit code:", bundle.gate.exit_code)
+print("Incident detected:", bundle.diagnosis.is_incident)
+
+print(
+    "Recommended action:",
+    bundle.remediation_plan.recommended_action.value,
+)
+
 assert bundle.gate.status != GateStatus.FAIL
 ```
 
-`Monitor.from_files("reference_profile.json", policy_path="sydrel.yaml")` loads either a compact `ReferenceProfile` JSON or a raw tabular dataset (`.parquet`, `.csv`, `.json`, `.jsonl`).
+### Load a Saved Reference Profile
+
+```python
+from sydrel import Monitor
+
+monitor = Monitor.from_files(
+    "reference_profile.json",
+    policy_path="sydrel.yaml",
+)
+```
+
+`Monitor.from_files()` supports compact reference profiles
+and supported raw tabular datasets.
+
+Supported dataset formats include:
+
+- CSV
+- Parquet
+- JSON
+- JSONL
 
 ---
 
 ## CLI Reference
 
-| Command | Purpose | Notable Flags & Exit Behavior |
+| Command | Description |
+|---|---|
+| `sydrel version` | Display the installed version |
+| `sydrel init` | Generate a starter reliability policy |
+| `sydrel policy-validate FILE` | Validate a YAML reliability policy |
+| `sydrel profile REF_FILE` | Generate a reference data profile |
+| `sydrel check CURRENT_FILE` | Evaluate reliability and enforce policy |
+| `sydrel diagnose CURRENT_FILE` | Generate incident diagnosis and recommendations |
+| `sydrel serve` | Start the optional FastAPI server |
+
+### Reliability Check Options
+
+| Option | Purpose |
+|---|---|
+| `--reference`, `-r` | Reference dataset or saved profile |
+| `--policy`, `-p` | Reliability policy YAML |
+| `--pred-col` | Prediction column |
+| `--target-col` | Ground-truth target column |
+| `--conf-col` | Prediction confidence column |
+| `--prob-col` | Prediction probability column |
+| `--format`, `-f` | Output format: table, JSON, or Markdown |
+| `--strict` | Treat warnings as blocking failures |
+| `--out-file` | Save the evaluation report |
+
+View available options:
+
+```bash
+sydrel --help
+sydrel check --help
+sydrel diagnose --help
+```
+
+### Gate Exit Codes
+
+| Gate Status | Default Exit Code | Strict Mode |
 |---|---|---|
-| `sydrel version` | Print installed version | Exits `0` |
-| `sydrel init` | Create starter `sydrel.yaml` | `--out / -o`, `--model-name`, `--force` |
-| `sydrel policy-validate FILE` | Validate `sydrel.yaml` schema | Exits `1` if YAML/policy invalid |
-| `sydrel profile REF_FILE` | Build compact `ReferenceProfile` JSON | `--out / -o`, `--model-name`, `--model-version`, `--target-col`, `--task-type` |
-| `sydrel check CURRENT_FILE` | Evaluate quality, drift, performance, policy gate & diagnosis | `-r / --reference`, `-p / --policy`, `--pred-col`, `--target-col`, `--conf-col`, `--prob-col`, `-f / --format (table\|json\|markdown)`, `--strict`, `--out-file`; exits `1` on fail |
-| `sydrel diagnose CURRENT_FILE` | Print ranked root-cause hypotheses & remediation plan | `-r / --reference`, `-p / --policy`, `--pred-col`, `--target-col`, `--conf-col`, `-f / --format (table\|json)` |
-| `sydrel serve` | Launch optional FastAPI server (`sydrel[server]`) | `--host` (default `127.0.0.1`), `--port` (default `8000`), `--reload` |
+| PASS | 0 | 0 |
+| WARN | 0 | 1 |
+| FAIL | 1 | 1 |
+
+These exit codes allow Sydrel to integrate with automated
+build, testing, and model promotion workflows.
+
+---
+
+## CI/CD Integration
+
+Sydrel is designed to act as a reliability gate within
+machine learning development and deployment pipelines.
+
+Instead of promoting a model based only on successful
+training or application tests, engineering teams can
+evaluate reliability against an explicit policy.
+
+```text
+Model Training
+      |
+      v
+Automated Tests
+      |
+      v
+Sydrel Reliability Gate
+      |
+      +---- PASS ----> Continue Pipeline
+      |
+      +---- WARN ----> Policy-Based Decision
+      |
+      +---- FAIL ----> Block Promotion
+```
+
+Example reliability gate command:
+
+```bash
+sydrel check cur.csv --reference reference_profile.json --policy sydrel.yaml --strict
+```
+
+Sydrel includes:
+
+- GitHub Actions CI workflows.
+- Python version compatibility testing.
+- Core and API regression tests.
+- Legacy compatibility tests.
+- Linting and formatting checks.
+- Dependency vulnerability auditing.
+- Package build and installation smoke tests.
+- Reliability gate success and failure tests.
+- A reusable composite GitHub Action.
+
+See the complete integration guide:
+
+[GitHub Actions CI/CD Integration](docs/ci-integration.md)
+
+Repository workflows:
+
+- [Continuous Integration](.github/workflows/ci.yml)
+- [Package Publishing](.github/workflows/publish.yml)
+- [Reusable Reliability Gate](.github/actions/sydrel-gate/)
+
+Successful CI validation does not replace independent
+security review or workload-specific testing.
 
 ---
 
 ## Capability Status
 
-Sydrel separates verified capabilities from optional adapters, removed legacy patterns, and future roadmap items:
+Sydrel distinguishes implemented capabilities from
+experimental adapters and future development targets.
 
-| Status | Component / Interface | Notes |
+| Status | Component | Description |
 |---|---|---|
-| **Implemented** | Core reliability engine (`src/sydrel/{core,quality,drift,performance,health}/`) | Schema/null/range/type checks, KS + Wasserstein + PSI + Chi-square/JS + Benjamini-Hochberg FDR drift, labeled/unlabeled metrics, ECE/Brier calibration, composite 0–100 score |
-| **Implemented** | Policy engine & Python SDK (`sydrel.policy`, `sydrel.Monitor`) | Declarative YAML SLOs, custom rules, pass/warn/fail exit codes, `CheckBundle` |
-| **Implemented** | Typer + Rich CLI (`sydrel`) | Tested end-to-end (`version`, `init`, `profile`, `policy-validate`, `check`, `diagnose`) |
-| **Implemented** | Incident diagnosis & governed remediation (`sydrel.diagnosis`, `sydrel.remediation`) | Ranked root-cause hypotheses; `sandbox`/`canary`/`production` isolation; cryptographic human `RemediationApproval` required for live mutations; sandbox-only auto-rollback |
-| **Implemented** | Optional FastAPI server & React TypeScript dashboard (`sydrel.server`, `frontend/`) | JWT + hashed `X-API-Key` auth, `X-Bootstrap-Token` admin setup, telemetry ingest, evaluation snapshots, SSRF-hardened alerts, Vitest integration tests |
-| **Implemented (CI pending remote run)** | GitHub Actions CI & reusable gate (`.github/actions/sydrel-gate/`, `.github/workflows/ci.yml`) | SHA-pinned actions, least-privilege permissions, external-repo gate; verified locally, pending remote GitHub runner confirmation ([docs/ci-integration.md](docs/ci-integration.md)) |
-| **Optional / Needs Fix** | Evidently AI adapter (`src/sydrel/adapters/evidently_adapter.py`) | Core engine does not need Evidently; live Evidently `0.4.16` execution currently hits `KeyError: 'metric_args'` in `run_evidently_drift` (fallback path remains unaffected) |
-| **Unsupported / Removed** | Arbitrary `.pkl`/`.joblib` uploads, Firebase auth, legacy `/predict` & `/analytics` | Binary pickle/joblib deserialization is blocked by default; `backend/` retains a legacy compatibility shim disabled by default on `sydrel.server` |
-| **Planned** | PyPI release, OpenTelemetry/MLflow/Prometheus exporters, Redis/Kafka event streaming | Design targets only — not yet implemented or validated for scale |
+| Implemented | Core reliability engine | Data quality, statistical drift, performance evaluation, and reliability scoring |
+| Implemented | Policy engine | Declarative YAML policies and PASS/WARN/FAIL decisions |
+| Implemented | Python SDK | Standalone `Monitor` and structured `CheckBundle` |
+| Implemented | CLI | Profiling, policy validation, reliability checks, and diagnosis |
+| Implemented | Incident diagnosis | Ranked evidence-based root-cause hypotheses |
+| Experimental / Alpha | Governed remediation | Planning, dry runs, scoped authorization, and isolated sandbox execution |
+| Implemented / Alpha | FastAPI server | Authentication, model registration, telemetry ingestion, and evaluation snapshots |
+| Implemented / Alpha | React dashboard | Model monitoring, reliability visualization, diagnosis, and API key management |
+| Implemented | GitHub Actions CI | Automated testing, security checks, package smoke tests, and reliability gates |
+| Implemented / Alpha | Docker Compose | Containerized server, dashboard, and PostgreSQL |
+| Implemented | Safe artifact controls | Explicit unsafe-format opt-in, trusted checksums, and Skops type restrictions |
+| Experimental | Evidently adapter | Additional compatibility validation required |
+| Deprecated | Legacy backend functionality | Retained selectively for compatibility |
+| Unsupported | Live production remediation | Not supported for Alpha deployments |
+| Unsupported | Arbitrary pickle/joblib uploads | Rejected by the server API |
+| Planned | Public PyPI distribution | Release preparation and publishing validation |
+| Planned | Additional integrations | Driven by developer requirements and adoption |
 
-> Sydrel is early-stage (`0.2.0`) open-source software; do not assume multi-tenant or high-throughput production readiness without load testing and independent security review in your own environment.
+Implemented features are available for evaluation.
+This status does not imply enterprise production readiness
+or independent security certification.
 
 ---
 
 ## Architecture
 
+Sydrel follows a modular, developer-first architecture.
+
+The standalone reliability engine is the foundation.
+The CLI, SDK, CI/CD integration, server, and dashboard
+reuse the same underlying reliability logic.
+
+```text
++----------------------------------------------------+
+|                 Developer Interfaces               |
+|                                                    |
+|    Python SDK      CLI      CI/CD Reliability Gate |
++-------------------------+--------------------------+
+                          |
+                          v
++----------------------------------------------------+
+|                Sydrel Core Engine                  |
+|                                                    |
+|   Quality     Drift     Performance     Health     |
+|                                                    |
+|          Policy Engine     Incident Diagnosis      |
+|                                                    |
+|             Remediation Planning                   |
++-------------------------+--------------------------+
+                          |
+                          v
++----------------------------------------------------+
+|                 Optional Adapters                  |
+|                                                    |
+|   Dataset I/O     Alerts     Artifact Loading      |
+|                                                    |
+|               Evidently Integration                |
++-------------------------+--------------------------+
+                          |
+                          v
++----------------------------------------------------+
+|             Optional Platform Layer                |
+|                                                    |
+|     FastAPI       SQLAlchemy       PostgreSQL      |
+|                                                    |
+|             React TypeScript Dashboard             |
++----------------------------------------------------+
+```
+
+### Architectural Principles
+
+- Core-first development.
+- Minimal mandatory dependencies.
+- Shared reliability logic across interfaces.
+- Explicit configuration.
+- Policy-driven decisions.
+- Telemetry-first monitoring.
+- Evidence-based diagnosis.
+- Secure-by-default artifact handling.
+- Human-governed remediation.
+- Optional infrastructure components.
+
+---
+
+## Repository Structure
+
 ```text
 sydrel/
-├── src/sydrel/                 # Installable Python package (`pyproject.toml`)
-│   ├── core/                   # Pure Pydantic domain contracts & health types
-│   ├── quality/                # Schema validation & batch quality checks
-│   ├── drift/                  # ReferenceProfile builder & statistical drift detectors
-│   ├── performance/            # Supervised, confidence, calibration & importance scoring
-│   ├── health/                 # Weighted composite 0–100 health scorer
-│   ├── policy/                 # YAML ReliabilityPolicy & CI/CD GateDecision evaluator
-│   ├── diagnosis/              # Evidence-correlating IncidentDiagnosis engine
-│   ├── remediation/            # Environment-isolated RemediationExecutor & SafeArtifactLoader
-│   ├── sdk/                    # `Monitor` & `CheckBundle` developer SDK
-│   ├── cli/                    # Typer + Rich CLI (`sydrel`)
-│   ├── adapters/               # Safe Parquet/CSV/JSON I/O, SSRF-hardened alerts, optional Evidently
-│   └── server/                 # Optional FastAPI + SQLAlchemy 2.0 platform (`sydrel[server]`)
-├── frontend/                   # Optional React 18 + Vite + TypeScript + Tailwind UI
-├── backend/                    # Legacy compatibility entrypoint shim (`main.py` -> `sydrel.server`)
-├── docker/docker-compose.yml   # Postgres + server + Nginx-served Vite frontend
-├── .github/actions/sydrel-gate # Reusable composite CI/CD reliability gate action
-├── docs/ci-integration.md      # External repository GitHub Actions integration guide
-└── tests/                      # Unit, policy/remediation, SDK/CLI, API, security & CI gate tests
+├── src/
+│   └── sydrel/
+│       ├── core/
+│       ├── quality/
+│       ├── drift/
+│       ├── performance/
+│       ├── health/
+│       ├── policy/
+│       ├── diagnosis/
+│       ├── remediation/
+│       ├── sdk/
+│       ├── cli/
+│       ├── adapters/
+│       └── server/
+│
+├── frontend/
+├── backend/
+├── docker/
+│   └── docker-compose.yml
+│
+├── tests/
+├── docs/
+│   ├── ci-integration.md
+│   └── legacy/
+│
+├── .github/
+│   ├── actions/
+│   │   └── sydrel-gate/
+│   └── workflows/
+│       ├── ci.yml
+│       └── publish.yml
+│
+├── pyproject.toml
+├── README.md
+├── SECURITY.md
+├── CONTRIBUTING.md
+├── CHANGELOG.md
+├── AGENTS.md
+└── LICENSE
 ```
+
+| Module | Responsibility |
+|---|---|
+| `core` | Domain models and shared contracts |
+| `quality` | Schema and batch quality validation |
+| `drift` | Reference profiles and statistical drift |
+| `performance` | Model performance and calibration |
+| `health` | Composite reliability scoring |
+| `policy` | Reliability policy and gate evaluation |
+| `diagnosis` | Evidence-based incident diagnosis |
+| `remediation` | Governed planning and experimental execution |
+| `sdk` | Developer-facing Python interfaces |
+| `cli` | Command-line tooling |
+| `adapters` | Dataset I/O and optional integrations |
+| `server` | Optional FastAPI platform |
+| `frontend` | Optional monitoring dashboard |
+| `backend` | Legacy compatibility components |
 
 ---
 
 ## Optional Server & Dashboard
 
+The server and dashboard are optional.
+
+Developers can use Sydrel's standalone SDK and CLI
+without installing or operating the platform layer.
+
 ### Local Development
 
+#### Terminal 1 — Backend
+
+Activate the project virtual environment and install
+the required dependencies:
+
 ```bash
-# Terminal 1 — FastAPI server (requires `pip install -e ".[cli,server]"`)
-pip install -e ".[cli,server]"
-sydrel serve --host 127.0.0.1 --port 8000
+python -m pip install -e ".[cli,server]"
 ```
 
-In `production` (`SYDREL_ENV=production`), `SYDREL_SECRET_KEY` (`>= 32` characters) is strictly required. To create the initial admin account safely, set `SYDREL_ADMIN_BOOTSTRAP_TOKEN` (`>= 12` characters) and use the **Admin Setup** tab in the UI or `POST /api/v1/auth/bootstrap-admin` with `X-Bootstrap-Token` (public `/api/v1/auth/register` always creates `analyst` users, never admins).
+Start the server:
 
 ```bash
-# Terminal 2 — React + Vite dashboard
+sydrel serve --host 127.0.0.1 --port 8001
+```
+
+API documentation:
+
+```text
+http://127.0.0.1:8001/docs
+```
+
+Health endpoint:
+
+```text
+http://127.0.0.1:8001/health
+```
+
+#### Terminal 2 — Frontend
+
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173` (Vite proxies `/api` to `http://localhost:8000`; Swagger UI is at `http://localhost:8000/docs`).
+Open:
 
-### Docker Compose
-
-Copy `.env.example` to `.env`, set strong `POSTGRES_PASSWORD` and `SYDREL_SECRET_KEY` values, and run:
-
-```bash
-docker compose -f docker/docker-compose.yml up --build
+```text
+http://localhost:5173
 ```
 
-Services defined in [`docker/docker-compose.yml`](docker/docker-compose.yml):
-- **Dashboard:** `http://localhost:5173`
-- **API Server:** `http://localhost:8000`
-- **PostgreSQL:** `localhost:5432`
+The local Vite development configuration proxies API
+requests to the backend on port `8001`.
+
+### Dashboard Capabilities
+
+- Reliability overview.
+- Model registration.
+- Reference dataset management.
+- Prediction telemetry ingestion.
+- Reliability evaluation.
+- Drift monitoring.
+- Incident diagnosis.
+- Policy gate results.
+- Alert visibility.
+- API key management.
+
+The dashboard displays available evaluation results.
+An empty dashboard or absence of alerts does not establish
+that a model has been evaluated or is healthy.
+
+### Authentication
+
+The optional server implements:
+
+- JWT-based user authentication.
+- API key authentication.
+- Argon2 password hashing.
+- Role-based access control.
+- Resource ownership controls.
+- Explicit administrator bootstrap.
+
+Supported roles:
+
+- `admin`
+- `analyst`
+- `viewer`
+
+Public registration creates analyst accounts and does
+not grant administrator privileges.
+
+Initial administrator provisioning requires a configured
+`SYDREL_ADMIN_BOOTSTRAP_TOKEN` of at least 32 characters.
+
+Use the Admin Setup interface or:
+
+```text
+POST /api/v1/auth/bootstrap-admin
+```
+
+Supply the configured token through the
+`X-Bootstrap-Token` header.
+
+Never expose bootstrap credentials in logs, source code,
+or public documentation.
+
+---
+
+## Docker Deployment
+
+Docker Compose provides an optional containerized
+evaluation environment.
+
+### Prerequisites
+
+- Docker Engine or Docker Desktop.
+- Docker Compose.
+- Sufficient local CPU, memory, and disk resources.
+
+### Configure Environment Variables
+
+Copy `.env.example` to `.env`.
+
+Linux / macOS:
+
+```bash
+cp .env.example .env
+```
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Configure strong values for:
+
+```text
+POSTGRES_PASSWORD
+SYDREL_SECRET_KEY
+```
+
+Generate a cryptographically secure secret using:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Generate independent values for different credentials.
+
+Never commit the `.env` file.
+
+### Start Services
+
+```bash
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+Check container status:
+
+```bash
+docker compose -f docker/docker-compose.yml ps
+```
+
+View backend logs:
+
+```bash
+docker compose -f docker/docker-compose.yml logs backend
+```
+
+### Service Endpoints
+
+| Service | Address |
+|---|---|
+| Dashboard | `http://localhost:5173` |
+| API Server | `http://localhost:8000` |
+| API Documentation | `http://localhost:8000/docs` |
+| Health Endpoint | `http://localhost:8000/health` |
+| PostgreSQL | Internal Compose network, port 5432 |
+
+The backend and frontend are bound to localhost in
+the supplied Compose configuration.
+
+PostgreSQL is not published directly to the host.
+
+### Stop Services
+
+```bash
+docker compose -f docker/docker-compose.yml stop
+```
+
+Do not remove database volumes unless you explicitly
+intend to delete stored application data.
+
+The Docker configuration is intended for controlled
+evaluation and development. Production deployments
+require additional infrastructure and security validation.
 
 ---
 
 ## Environment Variables
 
-See [`.env.example`](.env.example) for the complete template. Key variables used by `sydrel.server` and `sydrel.adapters.alerts`:
+See [`.env.example`](.env.example) for the configuration
+template.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SYDREL_ENV` | `development` | Environment (`development`, `test`, `staging`, `production`) |
-| `SYDREL_SECRET_KEY` | Dev-only ephemeral | Required `>= 32` char JWT signing secret in `production` |
-| `SYDREL_ADMIN_BOOTSTRAP_TOKEN` | Unset (disabled) | Required `>= 12` char one-time header token for `POST /api/v1/auth/bootstrap-admin` |
-| `DATABASE_URL` | `sqlite:///./sydrel.db` | SQLAlchemy database URL (PostgreSQL in Compose/production) |
-| `SYDREL_UPLOAD_DIR` | `./.sydrel/uploads` | Base directory for validated CSV/Parquet/JSON reference uploads |
-| `SYDREL_PUBLIC_METRICS` | `false` | Keep `false` so `/metrics` requires authentication |
-| `SYDREL_ENABLE_LEGACY_ROUTES` | `false` | Opt-in flag for deprecated `/api/v1/predictions/*` shim routes |
-| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed browser origins |
-| `VITE_API_URL` | `/api/v1` | Optional frontend build/dev API base URL |
-| `SLACK_WEBHOOK_URL` / `SYDREL_WEBHOOK_URL` | Optional | SSRF-validated HTTPS alert webhook destinations |
+| `SYDREL_ENV` | `development` | Application environment |
+| `SYDREL_SECRET_KEY` | Development-only ephemeral secret | JWT signing secret; at least 32 characters in production |
+| `SYDREL_ADMIN_BOOTSTRAP_TOKEN` | Unset | Administrator bootstrap token; at least 32 characters |
+| `DATABASE_URL` | `sqlite:///./sydrel.db` | SQLAlchemy database connection URL |
+| `SYDREL_UPLOAD_DIR` | `./.sydrel/uploads` | Reference dataset storage directory |
+| `SYDREL_PUBLIC_METRICS` | `false` | Controls public metrics access |
+| `SYDREL_ENABLE_LEGACY_ROUTES` | `false` | Enables deprecated compatibility routes |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed browser origins |
+| `VITE_API_URL` | `/api/v1` | Frontend API base URL |
+| `SLACK_WEBHOOK_URL` | Optional | Slack alert destination |
+| `SYDREL_WEBHOOK_URL` | Optional | Generic alert webhook destination |
+| `POSTGRES_PASSWORD` | Required by Compose | PostgreSQL password |
+
+For PostgreSQL installations using the `postgres` extra,
+use the explicit SQLAlchemy driver:
+
+```text
+postgresql+psycopg2://USER:PASSWORD@HOST:5432/DATABASE
+```
+
+Do not expose actual database credentials in documentation,
+logs, or source control.
 
 ---
 
 ## Security & Governance
 
-- **Telemetry-First, Safe Artifacts:** `.pkl`, `.pickle`, and `.joblib` uploads are rejected by the server API and blocked by default in `SafeArtifactLoader`. Prefer `.parquet`, `.csv`, `.json`, `.jsonl` data profiles or SHA-256 verified `.skops` files. Local pickle/joblib loading requires explicit opt-in and a matching SHA-256 checksum obtained from a trusted source. Checksums verify integrity, not safety. Skops artifacts containing untrusted types are rejected. Artifact loading currently reads the entire file into memory.
-- **Human-Authorized Production Remediation:** `RemediationExecutor` strictly isolates `sandbox`, `canary`, and `production` environments. Production mutations require a cryptographically verified `RemediationApproval` bound to action, environment, model, version, and expiration (`dry_run=True` and `.plan()` remain available without live credentials).
-- **SSRF Protection:** Webhook dispatchers reject non-HTTPS destinations (unless explicitly opted in), private/loopback/link-local/metadata IPs, and HTTP redirects.
-- See [SECURITY.md](SECURITY.md) for vulnerability reporting and deployment checklists.
+Security is an architectural requirement for Sydrel.
+
+### Telemetry-First Monitoring
+
+Sydrel prioritizes prediction telemetry and reference
+data profiles instead of requiring arbitrary executable
+model artifacts.
+
+Supported data formats include CSV, Parquet, JSON,
+and JSONL.
+
+### Safe Model Artifacts
+
+The server rejects arbitrary uploads of:
+
+- `.pkl`
+- `.pickle`
+- `.joblib`
+
+Local pickle and joblib loading through `SafeArtifactLoader`
+requires both:
+
+- Explicit unsafe-format opt-in.
+- A matching SHA-256 checksum from a trusted source.
+
+Checksums verify integrity, not safety or authenticity.
+
+Never deserialize untrusted pickle or joblib artifacts.
+
+Skops artifacts containing untrusted types are rejected.
+
+The loader processes the same bytes that were verified
+and currently reads the entire artifact into memory.
+
+### Governed Remediation Planning
+
+Sydrel supports evidence-based remediation recommendations,
+dry runs, and isolated sandbox execution.
+
+The experimental remediation executor implements:
+
+- Environment downgrade restrictions.
+- Live-traffic protection override restrictions.
+- Scoped authorization.
+- Explicit application and verification callbacks.
+- Approval consumption tracking within an executor instance.
+- Post-execution verification.
+- Sandbox-only automatic rollback.
+- Execution audit records.
+
+**Alpha limitations:**
+
+- Approval consumption is stored in memory.
+- Replay protection does not persist across executor
+  instances, process restarts, or distributed workers.
+- Audit records are not durable or tamper-proof.
+- Callbacks must be trusted.
+- Dry-run precheck callbacks must be read-only.
+- Environment classification does not provide actual
+  infrastructure isolation.
+
+Live production and canary mutation integrations are
+not supported during Alpha.
+
+The experimental executor can execute authorized callbacks.
+This deployment restriction is an operational requirement,
+not a universal technical execution block.
+
+### API Key Security
+
+API keys are generated on the server using cryptographically
+secure randomness.
+
+- High-entropy random API tokens.
+- SHA-256 digests for indexed authentication lookup.
+- Plaintext token returned during creation.
+- No complete plaintext token persisted by the creation endpoint.
+- API key revocation support.
+- Separate Argon2 password hashing.
+
+### Webhook Security
+
+Webhook dispatchers implement destination validation,
+private and loopback network restrictions, link-local
+and metadata IP restrictions, and disabled HTTP redirects
+to reduce SSRF risks.
+
+These controls are not a complete security guarantee.
+
+### Vulnerability Reporting
+
+Do not disclose security vulnerabilities through public
+GitHub issues.
+
+Report vulnerabilities privately through:
+
+[GitHub Security Advisories](https://github.com/harshal-paltse/sydrel/security/advisories/new)
+
+Read the complete [Security Policy](SECURITY.md) for
+security controls, deployment recommendations, and
+known limitations.
 
 ---
 
 ## Testing & Verification
 
-```bash
-# Python tests inside .venv (`pip install -e ".[cli,server,safe-models,dev]"`)
-pytest tests/ -v --tb=short
+### Python Development Setup
 
-# Frontend checks (`cd frontend`)
-npm ci
-npm run typecheck
-npm run build
-npm test
+```bash
+python -m pip install -e ".[cli,server,safe-models,dev]"
 ```
 
-*(Note for Windows environments enforcing Application Control: run Rollup builds using the pinned `@rollup/wasm-node` override in `frontend/package.json` and run `pytest` inside `.venv`.)*
+### Run Python Tests
+
+```bash
+python -m pytest tests/ -v --tb=short
+```
+
+### Linting
+
+```bash
+python -m ruff check src tests
+```
+
+### Formatting Validation
+
+```bash
+python -m ruff format --check src tests
+```
+
+### Dependency Consistency
+
+```bash
+python -m pip check
+```
+
+### Dependency Security Audit
+
+```bash
+python -m pip_audit
+```
+
+Unpublished or otherwise unauditable packages may be
+skipped by dependency auditing tools.
+
+### Package Build
+
+```bash
+python -m build
+```
+
+### Frontend Validation
+
+```bash
+cd frontend
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm audit
+```
+
+### Continuous Integration
+
+GitHub Actions validates relevant repository changes
+through automated tests, linting, formatting, dependency
+auditing, package smoke tests, and reliability gate checks.
+
+See:
+
+[GitHub Actions CI Results](https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml)
+
+Local operating system restrictions may prevent some
+optional native dependencies from loading. Do not bypass
+operating system security controls to run tests.
+
+Passing automated tests does not establish that Sydrel
+is free of vulnerabilities or ready for every production
+workload.
 
 ---
 
-## Contributing & License
+## Technology Stack
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md), create a feature branch, run relevant tests, and open a pull request on [GitHub Issues](https://github.com/harshal-paltse/sydrel/issues) / [Pull Requests](https://github.com/harshal-paltse/sydrel/pulls).
+| Layer | Technologies |
+|---|---|
+| Core Language | Python 3.11+ |
+| Data Processing | NumPy, Pandas |
+| Statistical Analysis | SciPy |
+| Domain Validation | Pydantic |
+| Policy Configuration | YAML |
+| CLI | Typer, Rich |
+| API | FastAPI, Uvicorn |
+| Database | SQLAlchemy, SQLite, PostgreSQL |
+| Data Storage | Parquet, PyArrow |
+| Frontend | React, TypeScript, Vite |
+| Authentication | JWT, Argon2, API Keys |
+| Python Testing | Pytest |
+| Frontend Testing | Vitest |
+| Code Quality | Ruff |
+| Security Auditing | pip-audit, npm audit, CodeQL, Dependabot |
+| CI/CD | GitHub Actions |
+| Containerization | Docker, Docker Compose |
 
-Licensed under the [MIT License](LICENSE).
+---
 
-<p align="center"><strong>Sydrel — The Reliability Layer for AI.</strong></p>
+## Roadmap
+
+Sydrel follows a core-first development strategy.
+
+Roadmap items represent intended development directions,
+not guaranteed release commitments.
+
+### Phase 1 — Alpha Foundation
+
+- [x] Standalone reliability engine.
+- [x] Data quality validation.
+- [x] Statistical drift detection.
+- [x] Model performance evaluation.
+- [x] Composite reliability scoring.
+- [x] Declarative reliability policies.
+- [x] Python SDK.
+- [x] Command-line interface.
+- [x] Evidence-based incident diagnosis.
+- [x] CI/CD reliability gates.
+- [x] Optional API and dashboard.
+- [x] Docker Compose configuration.
+- [x] Package build and installation smoke tests.
+- [ ] Final remediation security validation.
+- [ ] Legacy compatibility cleanup.
+- [ ] Optional adapter compatibility validation.
+- [ ] End-to-end functional validation.
+- [ ] Database persistence validation.
+- [ ] TestPyPI publication.
+- [ ] Official PyPI Alpha release.
+
+### Phase 2 — Developer Adoption
+
+- [ ] Improved onboarding and documentation.
+- [ ] More real-world reliability examples.
+- [ ] Additional reliability policy templates.
+- [ ] External repository CI/CD integrations.
+- [ ] Developer feedback and issue-driven improvements.
+- [ ] API and SDK usability improvements.
+- [ ] Expanded automated regression coverage.
+
+### Phase 3 — Reliability Ecosystem
+
+- [ ] Additional telemetry integrations.
+- [ ] OpenTelemetry integration evaluation.
+- [ ] MLflow integration evaluation.
+- [ ] Additional monitoring and reporting adapters.
+- [ ] Performance benchmarks.
+- [ ] Scalability and operational validation.
+
+### Phase 4 — Advanced Governance
+
+- [ ] Durable approval storage.
+- [ ] Distributed approval replay protection.
+- [ ] Persistent remediation audit records.
+- [ ] Trusted execution boundaries.
+- [ ] Stronger action-specific authorization.
+- [ ] Independent security validation.
+- [ ] Controlled production remediation integrations.
+
+Sydrel prioritizes developer adoption, reliability correctness,
+security, and maintainability over unnecessary infrastructure
+complexity.
+
+---
+
+## Project Philosophy
+
+Sydrel is built around the following principles:
+
+1. Reliability should be measurable.
+2. Machine learning failures should be observable.
+3. Reliability policies should be explicit.
+4. Unsafe model promotion should be preventable.
+5. Incident diagnosis should be evidence-based.
+6. Remediation should be governed and verifiable.
+7. Security should be part of the architecture.
+8. Developers should not need unnecessary infrastructure.
+9. Open-source software should be transparent and extensible.
+10. Product capabilities and limitations should be documented honestly.
+
+---
+
+## Contributing
+
+Contributions are welcome.
+
+Sydrel is an open-source project and benefits from
+developer feedback, bug reports, documentation improvements,
+security reviews, and implementation contributions.
+
+### Contribution Workflow
+
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
+2. Review [AGENTS.md](AGENTS.md).
+3. Check existing GitHub issues.
+4. Fork the repository if required.
+5. Create a focused feature or bug-fix branch.
+6. Implement the proposed changes.
+7. Add or update relevant tests.
+8. Run linting and regression checks.
+9. Open a pull request.
+10. Address review feedback.
+
+### Useful Links
+
+- [Report a Bug](https://github.com/harshal-paltse/sydrel/issues)
+- [Request a Feature](https://github.com/harshal-paltse/sydrel/issues)
+- [Pull Requests](https://github.com/harshal-paltse/sydrel/pulls)
+- [Contribution Guidelines](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+
+For security-sensitive issues, use the private vulnerability
+reporting process described in `SECURITY.md`.
+
+---
+
+## Maintainer
+
+Sydrel is maintained by
+[Harshal Paltse](https://github.com/harshal-paltse)
+and welcomes contributions from the open-source community.
+
+---
+
+## License
+
+Sydrel is open-source software licensed under the
+[MIT License](LICENSE).
+
+See the `LICENSE` file for the complete license terms.
+
+---
+
+## Support the Project
+
+If Sydrel is useful to your machine learning workflows:
+
+- Star the repository.
+- Report bugs and reliability issues.
+- Suggest improvements.
+- Share real-world use cases.
+- Contribute documentation or code.
+
+Your feedback helps shape the future development of Sydrel.
+
+---
+
+<p align="center">
+  <img src="./sydrel-logo2.png" alt="Sydrel" width="180">
+</p>
+
+<p align="center">
+  <strong>Sydrel — The Reliability Layer for AI.</strong>
+</p>
+
+<p align="center">
+  Detect. Diagnose. Govern.
+</p>
+
+<p align="center">
+  <a href="https://github.com/harshal-paltse/sydrel">
+    GitHub Repository
+  </a>
+  ·
+  <a href="https://github.com/harshal-paltse/sydrel/issues">
+    Issues
+  </a>
+  ·
+  <a href="CONTRIBUTING.md">
+    Contribute
+  </a>
+</p>

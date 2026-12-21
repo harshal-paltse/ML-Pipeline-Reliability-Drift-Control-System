@@ -96,12 +96,17 @@ def decode_access_token(token: str, secret_key: str) -> dict | None:
 
 
 def generate_api_key() -> tuple[str, str, str]:
+    """Generate a server-issued API key using 256 bits of randomness."""
     raw = "syd_" + secrets.token_urlsafe(32)
-    hashed = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-    return raw, hashed, raw[:12]
+    return raw, hash_api_key(raw), raw[:12]
 
 
 def hash_api_key(raw: str) -> str:
+    """Hash a high-entropy API token for database lookup.
+
+    SHA-256 is used for server-generated random API tokens,
+    not human-chosen passwords. Passwords use Argon2.
+    """
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

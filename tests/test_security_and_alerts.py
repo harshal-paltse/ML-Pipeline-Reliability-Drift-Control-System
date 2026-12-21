@@ -195,3 +195,53 @@ def test_allow_public_metrics_opt_in_only(tmp_path: Path):
         r = client.get("/metrics")
         assert r.status_code == 200
         assert "sydrel_models_total" in r.text
+
+
+def test_api_key_generation_uses_secure_randomness(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from sydrel.server import security
+
+    calls = []
+
+    def fake_token_urlsafe(nbytes: int) -> str:
+        calls.append(nbytes)
+        return "A" * 43
+
+    monkeypatch.setattr(
+        security.secrets,
+        "token_urlsafe",
+        fake_token_urlsafe,
+    )
+
+    raw, hashed, prefix = security.generate_api_key()
+
+    assert calls == [32]
+    assert raw == "syd_" + "A" * 43
+    assert hashed == security.hash_api_key(raw)
+    assert prefix == raw[:12]
+
+
+def test_api_key_hash_is_stable_and_not_plaintext():
+    from sydrel.server.security import (
+        generate_api_key,
+        hash_api_key,
+    )
+
+    raw, hashed, prefix = generate_api_key()
+
+    assert raw.startswith("syd_")
+    assert len(raw) == 47
+    assert len(hashed) == 64
+    assert hashed != raw
+    assert hash_api_key(raw) == hashed
+    assert prefix == raw[:12]
+
+
+def test_generated_api_keys_are_distinct():
+    from sydrel.server.security import generate_api_key
+
+    generated = [generate_api_key() for _ in range(100)]
+
+    assert len({raw for raw, _, _ in generated}) == 100
+    assert len({hashed for _, hashed, _ in generated}) == 100

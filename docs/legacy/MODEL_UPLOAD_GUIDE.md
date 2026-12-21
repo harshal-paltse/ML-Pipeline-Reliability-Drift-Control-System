@@ -1,3 +1,5 @@
+> **LEGACY DOCUMENT:** Historical reference only. Do not use these instructions for current Sydrel installations. See [Quick Start](../../QUICK_START.md).
+
 # ML Model Upload & Prediction System - Complete Setup Guide
 
 ## Overview
@@ -575,4 +577,3 @@ SELECT COUNT(*) FROM inference_logs;            # Check prediction logs
 - scikit-learn: https://scikit-learn.org/
 - React Docs: https://react.dev/
 - Ant Design: https://ant.design/
-

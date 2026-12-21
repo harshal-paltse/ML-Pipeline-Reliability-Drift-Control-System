@@ -1,31 +1,19 @@
 @echo off
-echo ========================================
-echo Starting ML Monitoring Backend Server
-echo ========================================
-echo.
+setlocal
+cd /d "%~dp0.."
 
-cd /d "%~dp0"
+echo ========================================
+echo Sydrel - Reliability API
+echo ========================================
 
-echo Checking Python installation...
-python --version
-if errorlevel 1 (
-    echo ERROR: Python is not installed or not in PATH
-    pause
+if not exist ".venv\Scripts\python.exe" (
+    echo ERROR: Run setup_first_time.bat first.
     exit /b 1
 )
 
-echo.
-echo Installing/updating dependencies...
-pip install -r requirements.txt
+echo API: http://127.0.0.1:8001
+echo Docs: http://127.0.0.1:8001/docs
 
-echo.
-echo Starting backend server...
-echo Backend will be available at: http://127.0.0.1:8001
-echo API Docs will be available at: http://127.0.0.1:8001/docs
-echo.
-echo Press Ctrl+C to stop the server
-echo.
+".venv\Scripts\python.exe" -m uvicorn sydrel.server.app:create_app --factory --host 127.0.0.1 --port 8001
 
-python run_server.py
-
-pause
+exit /b %errorlevel%

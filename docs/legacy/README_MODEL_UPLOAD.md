@@ -1,3 +1,5 @@
+> **LEGACY DOCUMENT:** Historical reference only. Do not use these instructions for current Sydrel installations. See [Quick Start](../../QUICK_START.md).
+
 # 🎉 Complete ML Model Upload & Batch Prediction System
 
 **Status:** ✅ **READY TO USE**
@@ -388,4 +390,3 @@ You now have a **production-grade ML model upload and prediction system** ready 
 - Setup instructions → [QUICK_START.md](./QUICK_START.md)
 - Technical details → [MODEL_UPLOAD_GUIDE.md](./MODEL_UPLOAD_GUIDE.md)
 - Implementation details → [IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md)
-

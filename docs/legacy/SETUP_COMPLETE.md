@@ -1,3 +1,5 @@
+> **LEGACY DOCUMENT:** Historical reference only. Do not use these instructions for current Sydrel installations. See [Quick Start](../../QUICK_START.md).
+
 # ✅ COMPLETE SETUP - ML Model Upload & Prediction System
 
 ## Status: READY TO USE! 🎉
@@ -482,4 +484,3 @@ You now have a **complete, production-ready ML model upload and prediction syste
 - **Dashboard:** http://localhost:3000 (when frontend running)
 
 **Happy Predicting!** 🎯
-

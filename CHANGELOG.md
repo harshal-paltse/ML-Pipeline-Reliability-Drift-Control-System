@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Evidently Compatibility Verification:**
+  Added permanent adapter regression tests and real-runtime verification
+  covering numerical, categorical, boolean, nullable, and invalid input
+  scenarios.
+
+- **Shared Drift Input Validation:**
+  Added reusable input preparation for the optional Evidently adapter
+  and legacy monitoring wrapper, including schema checks, valid sample
+  requirements, compatible numerical conversion, and input immutability.
+
+- **Dedicated Evidently CI Matrix:**
+  Added Python 3.11 and 3.12 compatibility jobs with required runtime
+  tests, native fallback regression tests, dependency consistency checks,
+  and dependency security auditing. Included the compatibility job in
+  deployment eligibility requirements.
+
+
 - **Standalone Core Reliability Engine (`src/sydrel/`):**
   Infrastructure-independent tabular machine learning reliability engine covering schema validation, data quality checks, statistical drift detection, performance evaluation, calibration metrics, and composite 0–100 reliability scoring.
 
@@ -51,6 +68,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Migrated the optional Evidently adapter to the modern report API.
+
+- Pinned the optional Evidently dependency to version `0.7.23` and
+  its compatible Pandas dependency to version `2.3.3`.
+
+- Retained Evidently as an independent optional dependency group,
+  excluded from the mandatory core dependencies and the `all` extra.
+
+- Documented the distinct dataset drift decision rules used by Evidently
+  and the native monitoring fallback.
+
+- Updated the legacy monitoring wrapper to identify the evaluation
+  engine, decision rule, and fallback reason where applicable.
+
+
 - **Optional FastAPI Server (`src/sydrel/server/`):**
   Consolidated backend reliability evaluation around the standalone core engine.
 
@@ -84,6 +116,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Clarified the developer-first product direction, with the standalone Python engine, SDK, CLI, and CI/CD reliability gates as primary interfaces.
 
 ### Fixed
+
+- Prevented unavailable or unsuccessful drift evaluations from
+  being reported as healthy results.
+
+- Rejected invalid numerical values, non-finite values, insufficient
+  valid samples, missing required features, and duplicate feature names.
+
+- Added numerical magnitude validation before floating-point conversion
+  to reduce unsafe precision loss for large numerical values.
+
+- Rejected incompatible categorical feature types rather than silently
+  converting distinct values into equivalent strings.
+
+- Preserved compatible missing values and excluded the configured target
+  column from feature drift evaluation.
+
+- Removed silent feature truncation from the optional drift integration.
+  The legacy monitoring wrapper uses native fallback when the optional
+  engine's configured feature limit is exceeded.
+
+- Validated Evidently report completeness, supported statistical methods,
+  metric consistency, and method-specific drift threshold boundaries.
+
+- Preserved native fallback when optional evaluation is unavailable,
+  unsupported, or unsuccessful.
+
 
 - Corrected local frontend-to-backend API proxy configuration.
 

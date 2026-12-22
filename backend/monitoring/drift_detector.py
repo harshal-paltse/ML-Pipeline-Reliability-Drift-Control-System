@@ -1,51 +1,199 @@
-"""
-Drift Detector — thin adapter delegating to `sydrel.adapters.evidently_adapter` and `sydrel.drift`.
-"""
+"""Legacy monitoring bridge for optional and native drift evaluation."""
+
 from __future__ import annotations
 
 import logging
+import math
 import sys
 from pathlib import Path
+from typing import Any
+
+import pandas as pd
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from sydrel.adapters.evidently_adapter import is_evidently_available, run_evidently_drift  # noqa: E402
+from sydrel.adapters._drift_inputs import (  # noqa: E402
+    MIN_SAMPLES,
+    prepare_drift_inputs,
+)
+from sydrel.adapters.evidently_adapter import run_evidently_drift  # noqa: E402
 from sydrel.adapters.io import load_dataframe  # noqa: E402
 from sydrel.drift import detect_drift  # noqa: E402
 
 logger = logging.getLogger(__name__)
-EVIDENTLY_AVAILABLE = is_evidently_available()
+
+_TARGET_COLUMN = "target"
+_EVIDENTLY_MAX_COLUMNS = 25
+
+
+def _unknown(
+    reason: str,
+    *,
+    engine: str | None = None,
+) -> dict[str, Any]:
+    """Return an explicit incomplete or unsuccessful evaluation."""
+    return {
+        "available": False,
+        "engine": engine,
+        "dataset_drift": None,
+        "drift_detected": None,
+        "column_drift": {},
+        "error": reason,
+    }
+
+
+def _run_native(
+    reference: pd.DataFrame,
+    current: pd.DataFrame,
+    features: list[str],
+) -> dict[str, Any]:
+    """Evaluate all eligible features with the native Sydrel engine."""
+    report = detect_drift(
+        current.loc[:, features],
+        reference.loc[:, features],
+        features=features,
+    )
+
+    results = report.features
+
+    if (
+        len(results) != len(features)
+        or {item.feature for item in results} != set(features)
+        or report.warnings
+    ):
+        return _unknown(
+            "Native drift evaluation was incomplete.",
+            engine="sydrel",
+        )
+
+    column_drift: dict[str, Any] = {}
+
+    for item in results:
+        if item.details.get("skipped_reason") is not None or item.sample_count < MIN_SAMPLES:
+            return _unknown(
+                "Native drift evaluation skipped a feature.",
+                engine="sydrel",
+            )
+
+        if not all(
+            math.isfinite(value)
+            for value in (
+                item.statistic,
+                item.p_value,
+                item.psi,
+                item.effect_size,
+            )
+        ):
+            return _unknown(
+                "Native drift evaluation produced invalid metrics.",
+                engine="sydrel",
+            )
+
+        column_drift[item.feature] = {
+            "drift_detected": item.is_drifted,
+            "drift_score": item.statistic,
+            "method": item.method,
+            "score_type": "test_statistic",
+            "p_value": item.p_value,
+            "psi": item.psi,
+        }
+
+    drifted_count = sum(item["drift_detected"] for item in column_drift.values())
+
+    return {
+        "available": True,
+        "engine": "sydrel",
+        "dataset_drift": drifted_count / len(features),
+        "drift_detected": drifted_count > 0,
+        "column_drift": column_drift,
+        "decision_rule": "any_feature",
+    }
 
 
 def detect_data_drift(
     reference_path: str = "data/training/reference.parquet",
     current_path: str = "data/inference/current.parquet",
-):
-    """Detect data drift using Evidently adapter when enabled, or core Sydrel drift engine."""
-    if not EVIDENTLY_AVAILABLE:
-        return {"drift_detected": False, "dataset_drift": 0.0, "message": "Evidently AI not installed"}
+) -> dict[str, Any]:
+    """Evaluate drift with explicit native fallback and failure results."""
+    try:
+        reference = load_dataframe(reference_path)
+        current = load_dataframe(current_path)
+    except Exception as exc:
+        logger.warning(
+            "Drift dataset loading failed (%s).",
+            type(exc).__name__,
+        )
+        return _unknown("Unable to load drift datasets.")
 
     try:
-        reference_data = load_dataframe(reference_path)
-        current_data = load_dataframe(current_path)
-        ev_res = run_evidently_drift(reference_data, current_data, target_column="target")
-        if ev_res.get("available"):
-            return {
-                "dataset_drift": ev_res["dataset_drift"],
-                "drift_detected": ev_res["drift_detected"],
-                "column_drift": ev_res["column_drift"],
-            }
-        core_report = detect_drift(current_data, reference_data)
-        return {
-            "dataset_drift": core_report.drift_score,
-            "drift_detected": bool(core_report.drifted_features),
-            "column_drift": {
-                f.feature: {"drift_detected": f.is_drifted, "drift_score": f.statistic}
-                for f in core_report.features
-            },
-        }
+        prepared = prepare_drift_inputs(
+            reference,
+            current,
+            target_column=_TARGET_COLUMN,
+        )
+        features = list(prepared.features)
+    except ValueError as exc:
+        return _unknown(str(exc))
     except Exception as exc:
-        logger.warning("Drift check failed: %s", exc)
-        return {"error": str(exc), "drift_detected": False}
+        logger.warning(
+            "Drift input validation failed (%s).",
+            type(exc).__name__,
+        )
+        return _unknown("Unable to validate drift datasets.")
+
+    fallback_reason = "Evidently feature limit exceeded."
+
+    if len(features) <= _EVIDENTLY_MAX_COLUMNS:
+        try:
+            result = run_evidently_drift(
+                reference,
+                current,
+                target_column=_TARGET_COLUMN,
+                max_columns=_EVIDENTLY_MAX_COLUMNS,
+            )
+
+            if (
+                result.get("available") is True
+                and isinstance(result.get("drift_detected"), bool)
+                and set(result.get("column_drift", {})) == set(features)
+            ):
+                return {
+                    **result,
+                    "decision_rule": "drift_share_threshold",
+                }
+
+            fallback_reason = result.get(
+                "error",
+                "Evidently evaluation was incomplete.",
+            )
+
+        except Exception as exc:
+            logger.warning(
+                "Optional drift engine failed (%s).",
+                type(exc).__name__,
+            )
+            fallback_reason = "Evidently evaluation failed."
+
+    try:
+        result = _run_native(
+            prepared.reference,
+            prepared.current,
+            features,
+        )
+        result["fallback_reason"] = fallback_reason
+        return result
+
+    except Exception as exc:
+        logger.warning(
+            "Native drift evaluation failed (%s).",
+            type(exc).__name__,
+        )
+
+        result = _unknown(
+            "Native drift evaluation could not be completed.",
+            engine="sydrel",
+        )
+        result["fallback_reason"] = fallback_reason
+        return result

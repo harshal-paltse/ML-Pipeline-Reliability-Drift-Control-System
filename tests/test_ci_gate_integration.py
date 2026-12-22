@@ -67,6 +67,7 @@ def test_ci_workflow_least_privilege_sha_pinning_and_required_jobs():
         "gate-verification",
         "frontend-build",
         "security-scan",
+        "evidently-compatibility",
         "deploy-gate-check",
     }
     assert expected_jobs.issubset(jobs.keys())
@@ -93,6 +94,7 @@ def test_ci_workflow_least_privilege_sha_pinning_and_required_jobs():
         "gate-verification",
         "frontend-build",
         "security-scan",
+        "evidently-compatibility",
     } == deploy_needs
 
     lint_cmds = "\n".join(s.get("run", "") for s in jobs["core-lint"]["steps"])
@@ -221,3 +223,55 @@ def test_external_repo_reliability_gate_pass_and_fail_block_deploy(tmp_path: Pat
     assert parsed["gate"]["status"] == "fail"
     assert parsed["gate"]["passed"] is False
     assert parsed["gate"]["exit_code"] == 1
+
+
+def test_evidently_compatibility_ci_contract():
+    """Keep optional runtime verification mandatory in compatibility CI."""
+    doc = yaml.safe_load(CI_PATH.read_text(encoding="utf-8"))
+    jobs = doc["jobs"]
+
+    job = jobs["evidently-compatibility"]
+
+    assert job["runs-on"] == "ubuntu-latest"
+    assert job["permissions"] == {"contents": "read"}
+    assert job["needs"] == "core-lint"
+    assert job["strategy"]["fail-fast"] is False
+    assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12"]
+
+    assert "if" not in job
+    assert not job.get("continue-on-error", False)
+
+    steps = job["steps"]
+
+    for step in steps:
+        assert not step.get("continue-on-error", False)
+        assert "if" not in step
+
+    commands = "\n".join(step.get("run", "") for step in steps)
+
+    assert '".[all,dev,evidently]"' in commands
+    assert "python -m pip check" in commands
+    assert "python -m pip_audit" in commands
+    assert "backend/tests/test_monitoring.py" in commands
+    assert "|| true" not in commands
+    assert "|| echo" not in commands
+
+    runtime_steps = [
+        step for step in steps if "tests/test_evidently_adapter.py" in step.get("run", "")
+    ]
+
+    assert len(runtime_steps) == 1
+
+    runtime_step = runtime_steps[0]
+
+    assert runtime_step["env"]["SYDREL_REQUIRE_EVIDENTLY"] == "1"
+    assert "assert is_evidently_available()" in runtime_step["run"]
+    assert "0.7.23" in runtime_step["run"]
+    assert "2.3.3" in runtime_step["run"]
+
+    core_commands = "\n".join(step.get("run", "") for step in jobs["core-test"]["steps"])
+
+    assert "tests/test_evidently_adapter.py" in core_commands
+    assert '".[cli,server,safe-models,dev]"' in core_commands
+
+    assert "evidently-compatibility" in jobs["deploy-gate-check"]["needs"]

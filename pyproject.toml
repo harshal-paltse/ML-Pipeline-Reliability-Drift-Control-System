@@ -60,7 +60,8 @@ postgres = [
     "psycopg2-binary>=2.9.9",
 ]
 evidently = [
-    "evidently>=0.4.16",
+    "evidently==0.7.23",
+    "pandas==2.3.3",
 ]
 safe-models = [
     "skops>=0.13.0",

@@ -368,12 +368,220 @@ can install only the capabilities they need.
 | `pip install -e ".[server]"` | Optional FastAPI server |
 | `pip install -e ".[server,postgres]"` | Server with PostgreSQL support |
 | `pip install -e ".[safe-models]"` | Optional safer model artifact support |
-| `pip install -e ".[evidently]"` | Experimental Evidently adapter |
+| `pip install -e ".[evidently]"` | Optional Evidently integration (Alpha) |
 | `pip install -e ".[dev]"` | Development and testing tools |
-| `pip install -e ".[all]"` | Bundled supported runtime extras |
+| `pip install -e ".[all]"` | Bundled runtime extras, excluding Evidently |
 
-The Evidently adapter requires additional compatibility
-validation and is not required by the core reliability engine.
+### Optional Evidently Integration
+
+Sydrel provides an optional Evidently adapter for tabular feature drift
+evaluation. The standalone reliability engine, SDK, and CLI do not
+require Evidently.
+
+#### Development Environment Safety
+
+Run installation and verification commands inside an isolated project
+virtual environment. Do not install Sydrel development dependencies
+into your system or user-level Python environment.
+
+Create a dedicated virtual environment if one does not already exist:
+
+```bash
+python -m venv .venv
+```
+
+On Windows PowerShell, use the virtual environment interpreter
+explicitly:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[evidently]"
+```
+
+On Linux or macOS, use:
+
+```bash
+./.venv/bin/python -m pip install -e ".[evidently]"
+```
+
+The remaining commands in this section assume that `python` refers
+to the activated project virtual environment. Verify the interpreter
+before installing dependencies.
+
+```bash
+python -c "import sys; print(sys.executable); assert sys.prefix != sys.base_prefix"
+```
+
+Do not execute installation commands merely to review this
+documentation.
+
+Install the optional integration from the cloned repository:
+
+```bash
+python -m pip install -e ".[evidently]"
+```
+
+To install the bundled runtime extras together with Evidently:
+
+```bash
+python -m pip install -e ".[all,evidently]"
+```
+
+After public package publication, the optional integration can be
+installed using:
+
+```bash
+python -m pip install "sydrel[evidently]"
+```
+
+The current Alpha compatibility configuration is:
+
+| Component | Compatibility |
+|---|---|
+| Python | 3.11 and 3.12 |
+| Evidently | 0.7.23 |
+| Pandas | 2.3.3 |
+| Dependency group | `evidently` |
+| Included in `all` | No |
+| Minimum valid samples per feature | 30 |
+| Default optional engine feature limit | 25 |
+
+#### Input Validation
+
+The optional adapter and legacy monitoring wrapper share input
+validation and normalization.
+
+- Require non-empty reference and current datasets.
+- Reject duplicate feature names and missing required features.
+- Require sufficient valid samples for every evaluated feature.
+- Exclude the configured target column from feature drift evaluation.
+- Accept compatible numerical strings for numerical reference features.
+- Reject invalid and non-finite numerical values.
+- Reject incompatible categorical feature types.
+- Preserve compatible missing values when sufficient valid samples remain.
+- Normalize copies without modifying the original input DataFrames.
+- Reject numerical magnitudes greater than `2**53 - 1` before
+  conversion to floating-point values.
+
+The numerical magnitude restriction reduces unsafe floating-point
+conversion risks. It does not guarantee arbitrary-precision arithmetic
+or recover precision already lost during upstream data loading.
+
+These validation rules apply to the optional adapter and legacy
+monitoring wrapper. They do not redefine every standalone core API.
+
+#### Drift Evaluation and Native Fallback
+
+The optional adapter uses the modern Evidently report API and validates
+the resulting dataset and feature-level drift metrics.
+
+The current report parser supports K-S and Z-test p-value methods.
+Unsupported methods, inconsistent reports, or evaluation failures
+produce an unavailable result rather than an assumed healthy result.
+
+The legacy monitoring wrapper can fall back to Sydrel's native drift
+engine when Evidently is unavailable, unsupported, or exceeds its
+configured feature limit.
+
+The legacy wrapper evaluates all eligible features through the native
+engine when the optional engine's 25-feature limit is exceeded.
+Features are not silently truncated.
+
+The standalone Evidently adapter does not automatically invoke the
+native engine.
+
+The two engines use different dataset-level decision rules:
+
+| Engine | Dataset drift decision |
+|---|---|
+| Evidently | At least 50% of evaluated features are drifted |
+| Sydrel native fallback | At least one evaluated feature is drifted |
+
+These decision rules are not statistically equivalent. Consumers should
+inspect the reported engine, decision rule where provided, and
+feature-level evidence before comparing results.
+
+Evidently feature drift scores currently represent p-values rather
+than a normalized measure of drift magnitude. Native statistical
+scores have different semantics.
+
+#### Unavailable Results
+
+Invalid inputs or unsuccessful evaluations must not be interpreted
+as evidence of healthy data.
+
+When a valid evaluation cannot be produced, the adapter or legacy
+wrapper returns an unavailable result with fields such as:
+
+```json
+{
+  "available": false,
+  "drift_detected": null,
+  "dataset_drift": null,
+  "column_drift": {}
+}
+```
+
+An error description is also provided. Consumers should check
+`available` before interpreting drift results.
+
+#### Compatibility Verification
+
+The dedicated Evidently compatibility CI job is configured to verify
+Python 3.11 and 3.12, pinned dependency versions, actual Evidently
+runtime behavior, native fallback regression tests, dependency
+consistency, and dependency security auditing.
+
+To run the dedicated adapter verification from a compatible
+development environment:
+
+```bash
+python -m pip install -e ".[all,dev,evidently]"
+```
+
+PowerShell:
+
+```powershell
+$env:SYDREL_REQUIRE_EVIDENTLY = "1"
+python -m pytest tests/test_evidently_adapter.py -v
+Remove-Item Env:SYDREL_REQUIRE_EVIDENTLY
+```
+
+Linux or macOS:
+
+```bash
+SYDREL_REQUIRE_EVIDENTLY=1 python -m pytest tests/test_evidently_adapter.py -v
+```
+
+The dedicated runtime tests cover identical datasets, compatible
+numerical strings, numerical drift, categorical and boolean drift,
+nullable features, target exclusion, and invalid input handling.
+
+#### Windows Runtime Limitations
+
+Successful package installation does not guarantee that all compiled
+dependencies can be imported.
+
+Windows Application Control policies may block compiled scikit-learn
+extensions required by Evidently. In this situation, the optional
+adapter reports that Evidently is unavailable.
+
+The legacy monitoring wrapper can use the native Sydrel drift engine
+when optional evaluation is unavailable, provided input validation
+and native evaluation succeed.
+
+Do not disable or bypass operating system security controls to enable
+the optional integration.
+
+Local Linux container testing has verified the pinned dependency
+configuration on Python 3.11 and 3.12. The dedicated compatibility
+CI matrix is configured for Linux.
+
+Successful Linux verification does not establish native Windows
+runtime compatibility.
+
+The integration remains an Alpha capability. Compatibility with
+other Evidently versions, arbitrary datasets, and all statistical
+methods is not guaranteed.
 
 ---
 
@@ -567,7 +775,7 @@ experimental adapters and future development targets.
 | Implemented | GitHub Actions CI | Automated testing, security checks, package smoke tests, and reliability gates |
 | Implemented / Alpha | Docker Compose | Containerized server, dashboard, and PostgreSQL |
 | Implemented | Safe artifact controls | Explicit unsafe-format opt-in, trusted checksums, and Skops type restrictions |
-| Experimental | Evidently adapter | Additional compatibility validation required |
+| Implemented / Alpha | Evidently adapter | Version-pinned optional integration with runtime regression coverage |
 | Deprecated | Legacy backend functionality | Retained selectively for compatibility |
 | Unsupported | Live production remediation | Not supported for Alpha deployments |
 | Unsupported | Arbitrary pickle/joblib uploads | Rejected by the server API |

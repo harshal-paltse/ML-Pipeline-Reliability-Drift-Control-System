@@ -265,8 +265,8 @@ class PolicyEngine:
             drop = -acc_delta
             record(
                 "performance.max_accuracy_drop",
-                "delta.accuracy",
-                acc_delta,
+                "performance.accuracy_drop",
+                drop,
                 "lte",
                 pol.performance.max_accuracy_drop_fail,
                 drop <= pol.performance.max_accuracy_drop_fail,

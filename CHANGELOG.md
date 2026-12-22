@@ -68,6 +68,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Accuracy-drop evaluation metadata (SYD-092):**
+  Corrected the built-in `performance.max_accuracy_drop` rule
+  to report `performance.accuracy_drop` as its metric identifier
+  and the evaluated accuracy drop as its actual value.
+  Positive values indicate a decline; negative values indicate
+  an improvement.
+  Consumers filtering the built-in rule by `delta.accuracy`
+  must update their filters or use the unchanged rule ID.
+  Signed baseline deltas and custom `delta.accuracy` rules
+  retain their existing semantics.
+  The new identifier is not introduced as a custom-rule metric.
+  Gate decisions, thresholds, messages, and exit codes are unchanged.
+  Historical snapshots retain their original metadata.
+
 - Migrated the optional Evidently adapter to the modern report API.
 
 - Pinned the optional Evidently dependency to version `0.7.23` and

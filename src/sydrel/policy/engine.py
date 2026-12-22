@@ -108,6 +108,8 @@ class PolicyEngine:
             passed: bool,
             action: str,
             msg: str,
+            *,
+            success_msg: str | None = None,
         ) -> None:
             evals.append(
                 RuleEvaluation(
@@ -118,7 +120,7 @@ class PolicyEngine:
                     threshold=threshold,
                     passed=passed,
                     action=action,
-                    message=msg,
+                    message=(success_msg if passed and success_msg is not None else msg),
                 )
             )
 
@@ -132,6 +134,7 @@ class PolicyEngine:
             report.health_score >= pol.health.min_score_fail,
             "fail",
             f"Health score {report.health_score:.1f} below critical floor {pol.health.min_score_fail:.1f}.",
+            success_msg="Health score meets the critical minimum.",
         )
         record(
             "health.min_warn",
@@ -142,6 +145,7 @@ class PolicyEngine:
             report.health_score >= pol.health.min_score_warn,
             "warn",
             f"Health score {report.health_score:.1f} below warning threshold {pol.health.min_score_warn:.1f}.",
+            success_msg="Health score meets the warning minimum.",
         )
 
         # 2. Schema & Data Quality SLOs
@@ -155,6 +159,7 @@ class PolicyEngine:
                 report.quality.schema_valid,
                 "fail",
                 "Input batch failed required schema validation.",
+                success_msg="Input batch passed required schema validation.",
             )
         record(
             "quality.max_failure_fail",
@@ -165,6 +170,7 @@ class PolicyEngine:
             report.quality.failure_score <= pol.quality.max_failure_score_fail,
             "fail",
             f"Feature failure score {report.quality.failure_score:.2f} exceeds {pol.quality.max_failure_score_fail:.2f}.",
+            success_msg="Feature failure score is within the critical limit.",
         )
         record(
             "quality.max_failure_warn",
@@ -175,6 +181,7 @@ class PolicyEngine:
             report.quality.failure_score <= pol.quality.max_failure_score_warn,
             "warn",
             f"Feature failure score {report.quality.failure_score:.2f} exceeds warning {pol.quality.max_failure_score_warn:.2f}.",
+            success_msg="Feature failure score is within the warning limit.",
         )
 
         # 3. Drift SLOs
@@ -187,6 +194,7 @@ class PolicyEngine:
             report.drift.drift_score <= pol.drift.max_drift_score_fail,
             "fail",
             f"Aggregate drift score {report.drift.drift_score:.2f} exceeds {pol.drift.max_drift_score_fail:.2f}.",
+            success_msg="Aggregate drift score is within the critical limit.",
         )
         record(
             "drift.max_score_warn",
@@ -197,6 +205,7 @@ class PolicyEngine:
             report.drift.drift_score <= pol.drift.max_drift_score_warn,
             "warn",
             f"Aggregate drift score {report.drift.drift_score:.2f} exceeds warning {pol.drift.max_drift_score_warn:.2f}.",
+            success_msg="Aggregate drift score is within the warning limit.",
         )
         max_psi = max((f.psi for f in report.drift.features), default=0.0)
         record(
@@ -208,6 +217,7 @@ class PolicyEngine:
             max_psi <= pol.drift.max_feature_psi_fail,
             "fail",
             f"Max feature PSI {max_psi:.3f} exceeds {pol.drift.max_feature_psi_fail:.3f}.",
+            success_msg="Maximum feature PSI is within the critical limit.",
         )
 
         # 4. Confidence & Supervised Performance SLOs (evaluated when metric is present)
@@ -222,6 +232,7 @@ class PolicyEngine:
                 avg_conf >= pol.performance.min_avg_confidence_fail,
                 "fail",
                 f"Average confidence {avg_conf:.3f} below {pol.performance.min_avg_confidence_fail:.3f}.",
+                success_msg="Average confidence meets the critical minimum.",
             )
             record(
                 "confidence.min_warn",
@@ -232,6 +243,7 @@ class PolicyEngine:
                 avg_conf >= pol.performance.min_avg_confidence_warn,
                 "warn",
                 f"Average confidence {avg_conf:.3f} below warning {pol.performance.min_avg_confidence_warn:.3f}.",
+                success_msg="Average confidence meets the warning minimum.",
             )
 
         accuracy = report.performance.metrics.get("accuracy")
@@ -245,6 +257,7 @@ class PolicyEngine:
                 accuracy >= pol.performance.min_accuracy_fail,
                 "fail",
                 f"Accuracy {accuracy:.3f} below minimum {pol.performance.min_accuracy_fail:.3f}.",
+                success_msg="Accuracy meets the required minimum.",
             )
 
         acc_delta = report.performance.baseline_deltas.get("accuracy")
@@ -259,6 +272,7 @@ class PolicyEngine:
                 drop <= pol.performance.max_accuracy_drop_fail,
                 "fail",
                 f"Accuracy dropped by {drop:.3f} (limit {pol.performance.max_accuracy_drop_fail:.3f}).",
+                success_msg="Accuracy drop is within the permitted limit.",
             )
 
         ece = report.performance.calibration_metrics.get("ece")
@@ -272,6 +286,7 @@ class PolicyEngine:
                 ece <= pol.performance.max_ece_warn,
                 "warn",
                 f"Calibration ECE {ece:.3f} exceeds {pol.performance.max_ece_warn:.3f}.",
+                success_msg="Calibration ECE is within the permitted limit.",
             )
 
         # 5. Custom rules

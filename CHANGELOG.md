@@ -68,6 +68,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **PSI threshold configuration validation (SYD-095):**
+  The built-in feature PSI warning and failure thresholds must
+  now be finite, non-negative numbers, with the warning threshold
+  less than or equal to the failure threshold.
+  - Equal thresholds and zero-valued thresholds remain supported.
+  - Default thresholds and valid numeric-string inputs are preserved.
+  - Invalid configurations are rejected during supported Python,
+    nested policy, YAML, and JSON validation operations.
+  - Existing policy comparisons, gate outcomes, custom rules,
+    and unrelated configuration behavior remain unchanged for
+    valid policies.
+  - **Compatibility:** Previously accepted negative, non-finite,
+    or incorrectly ordered PSI configurations must be corrected
+    before loading. No database migration is required.
+
 - **Missing custom policy metrics (SYD-094):** Enabled custom
   rules now record an unsuccessful evaluation when their configured
   metric is unavailable, instead of silently skipping the rule.

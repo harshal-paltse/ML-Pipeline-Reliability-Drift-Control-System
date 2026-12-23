@@ -102,7 +102,7 @@ class PolicyEngine:
         def record(
             rule_id: str,
             metric: str,
-            actual: float | bool,
+            actual: float | bool | None,
             op_name: str,
             threshold: float | bool,
             passed: bool,
@@ -303,7 +303,20 @@ class PolicyEngine:
         # 5. Custom rules
         flat_metrics = _extract_metric_map(report)
         for rule in pol.custom_rules:
-            if not rule.enabled or rule.metric not in flat_metrics:
+            if not rule.enabled:
+                continue
+
+            if rule.metric not in flat_metrics:
+                record(
+                    rule.id,
+                    rule.metric,
+                    None,
+                    rule.operator,
+                    rule.threshold,
+                    False,
+                    rule.action,
+                    f"Custom rule '{rule.id}': metric '{rule.metric}' is unavailable.",
+                )
                 continue
             val = flat_metrics[rule.metric]
             passed = _OPERATORS[rule.operator](val, rule.threshold)

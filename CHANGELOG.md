@@ -68,6 +68,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Missing custom policy metrics (SYD-094):** Enabled custom
+  rules now record an unsuccessful evaluation when their configured
+  metric is unavailable, instead of silently skipping the rule.
+  - Missing metrics retain the configured rule ID, metric, operator,
+    threshold, and action, with `actual_value` set to `null`.
+  - A missing metric with action `fail` blocks the reliability gate.
+  - A missing metric with action `warn` produces a warning, or a
+    blocking gate failure when strict warnings are enabled.
+  - Disabled rules and available-metric comparisons remain unchanged.
+    Available zero-valued metrics continue to be evaluated normally.
+  - **Compatibility:** Existing pipelines that previously passed
+    because required custom metrics were unavailable may now warn
+    or fail. Historical snapshots are not modified.
+
 - **PSI warning threshold enforcement (SYD-093):** The built-in
   `drift.max_psi_warn` rule now enforces the configured
   `drift.max_feature_psi_warn` threshold using the maximum feature PSI.

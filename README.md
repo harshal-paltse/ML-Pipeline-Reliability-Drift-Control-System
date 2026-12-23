@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./sydrel-logo2.png" alt="Sydrel" width="500">
+  <img src="https://raw.githubusercontent.com/harshal-paltse/sydrel/main/assets/sydrel-logo-transparent.png" alt="Sydrel" width="500">
 </p>
 
 <h3 align="center">The Reliability Layer for AI.</h3>
@@ -13,7 +13,7 @@
   <a href="https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml">
     <img src="https://github.com/harshal-paltse/sydrel/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/harshal-paltse/sydrel/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-0D7377" alt="MIT License">
   </a>
   <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python">
@@ -62,8 +62,8 @@ databases, dashboards, and cloud infrastructure.
 > **Release Status — v0.2.0 Alpha**
 >
 > Sydrel is currently undergoing active stabilization.
-> Version 0.2.0 has not yet been published to PyPI.
-> Install from source for development and evaluation.
+> Version 0.2.0 is an Alpha release intended for evaluation.
+> Follow the source installation instructions below for local development.
 > Production readiness, distributed execution, and
 > enterprise-scale operation have not been fully validated.
 
@@ -356,6 +356,18 @@ gate decision and incident diagnosis.
 ---
 
 ## Installation Options
+
+For installation from production PyPI once the release is available:
+
+```bash
+python -m pip install sydrel==0.2.0
+python -m pip install "sydrel[cli]==0.2.0"
+```
+
+Use a dedicated virtual environment. The first command installs the standalone SDK; the second includes CLI support.
+
+TestPyPI is used for release verification, not as a general dependency index.
+
 
 Sydrel uses optional dependency groups so that developers
 can install only the capabilities they need.
@@ -744,13 +756,13 @@ Sydrel includes:
 
 See the complete integration guide:
 
-[GitHub Actions CI/CD Integration](docs/ci-integration.md)
+[GitHub Actions CI/CD Integration](https://github.com/harshal-paltse/sydrel/blob/main/docs/ci-integration.md)
 
 Repository workflows:
 
-- [Continuous Integration](.github/workflows/ci.yml)
-- [Package Publishing](.github/workflows/publish.yml)
-- [Reusable Reliability Gate](.github/actions/sydrel-gate/)
+- [Continuous Integration](https://github.com/harshal-paltse/sydrel/blob/main/.github/workflows/ci.yml)
+- [Package Publishing](https://github.com/harshal-paltse/sydrel/blob/main/.github/workflows/publish.yml)
+- [Reusable Reliability Gate](https://github.com/harshal-paltse/sydrel/tree/main/.github/actions/sydrel-gate)
 
 Successful CI validation does not replace independent
 security review or workload-specific testing.
@@ -1243,7 +1255,7 @@ Report vulnerabilities privately through:
 
 [GitHub Security Advisories](https://github.com/harshal-paltse/sydrel/security/advisories/new)
 
-Read the complete [Security Policy](SECURITY.md) for
+Read the complete [Security Policy](https://github.com/harshal-paltse/sydrel/blob/main/SECURITY.md) for
 security controls, deployment recommendations, and
 known limitations.
 
@@ -1378,7 +1390,7 @@ not guaranteed release commitments.
 - [ ] Optional adapter compatibility validation.
 - [ ] End-to-end functional validation.
 - [ ] Database persistence validation.
-- [ ] TestPyPI publication.
+- [x] TestPyPI publication.
 - [ ] Official PyPI Alpha release.
 
 ### Phase 2 — Developer Adoption
@@ -1443,8 +1455,8 @@ security reviews, and implementation contributions.
 
 ### Contribution Workflow
 
-1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-2. Review [AGENTS.md](AGENTS.md).
+1. Read [CONTRIBUTING.md](https://github.com/harshal-paltse/sydrel/blob/main/CONTRIBUTING.md).
+2. Review [AGENTS.md](https://github.com/harshal-paltse/sydrel/blob/main/AGENTS.md).
 3. Check existing GitHub issues.
 4. Fork the repository if required.
 5. Create a focused feature or bug-fix branch.
@@ -1459,9 +1471,9 @@ security reviews, and implementation contributions.
 - [Report a Bug](https://github.com/harshal-paltse/sydrel/issues)
 - [Request a Feature](https://github.com/harshal-paltse/sydrel/issues)
 - [Pull Requests](https://github.com/harshal-paltse/sydrel/pulls)
-- [Contribution Guidelines](CONTRIBUTING.md)
-- [Security Policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
+- [Contribution Guidelines](https://github.com/harshal-paltse/sydrel/blob/main/CONTRIBUTING.md)
+- [Security Policy](https://github.com/harshal-paltse/sydrel/blob/main/SECURITY.md)
+- [Changelog](https://github.com/harshal-paltse/sydrel/blob/main/CHANGELOG.md)
 
 For security-sensitive issues, use the private vulnerability
 reporting process described in `SECURITY.md`.
@@ -1479,7 +1491,7 @@ and welcomes contributions from the open-source community.
 ## License
 
 Sydrel is open-source software licensed under the
-[MIT License](LICENSE).
+[MIT License](https://github.com/harshal-paltse/sydrel/blob/main/LICENSE).
 
 See the `LICENSE` file for the complete license terms.
 
@@ -1500,7 +1512,7 @@ Your feedback helps shape the future development of Sydrel.
 ---
 
 <p align="center">
-  <img src="./sydrel-logo2.png" alt="Sydrel" width="180">
+  <img src="https://raw.githubusercontent.com/harshal-paltse/sydrel/main/assets/sydrel-logo-transparent.png" alt="Sydrel" width="180">
 </p>
 
 <p align="center">
@@ -1520,7 +1532,7 @@ Your feedback helps shape the future development of Sydrel.
     Issues
   </a>
   ·
-  <a href="CONTRIBUTING.md">
+  <a href="https://github.com/harshal-paltse/sydrel/blob/main/CONTRIBUTING.md">
     Contribute
   </a>
 </p>

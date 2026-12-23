@@ -22,13 +22,39 @@ class PolicyRule(BaseModel):
 
 
 class HealthPolicyConfig(BaseModel):
-    min_score_warn: float = 80.0
-    min_score_fail: float = 50.0
+    min_score_warn: float = Field(
+        default=80.0,
+        ge=0.0,
+        le=100.0,
+        allow_inf_nan=False,
+    )
+    min_score_fail: float = Field(
+        default=50.0,
+        ge=0.0,
+        le=100.0,
+        allow_inf_nan=False,
+    )
+
+    @model_validator(mode="after")
+    def validate_health_threshold_order(self) -> HealthPolicyConfig:
+        if self.min_score_fail > self.min_score_warn:
+            raise ValueError("min_score_fail must be less than or equal to min_score_warn.")
+        return self
 
 
 class DriftPolicyConfig(BaseModel):
-    max_drift_score_warn: float = 0.20
-    max_drift_score_fail: float = 0.50
+    max_drift_score_warn: float = Field(
+        default=0.20,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+    max_drift_score_fail: float = Field(
+        default=0.50,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
     max_feature_psi_warn: float = Field(
         default=0.15,
         ge=0.0,
@@ -48,19 +74,76 @@ class DriftPolicyConfig(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def validate_drift_threshold_order(self) -> DriftPolicyConfig:
+        if self.max_drift_score_warn > self.max_drift_score_fail:
+            raise ValueError(
+                "max_drift_score_warn must be less than or equal to max_drift_score_fail."
+            )
+        return self
+
 
 class QualityPolicyConfig(BaseModel):
     require_valid_schema: bool = True
-    max_failure_score_warn: float = 0.10
-    max_failure_score_fail: float = 0.30
+    max_failure_score_warn: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+    max_failure_score_fail: float = Field(
+        default=0.30,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+
+    @model_validator(mode="after")
+    def validate_quality_threshold_order(self) -> QualityPolicyConfig:
+        if self.max_failure_score_warn > self.max_failure_score_fail:
+            raise ValueError(
+                "max_failure_score_warn must be less than or equal to max_failure_score_fail."
+            )
+        return self
 
 
 class PerformancePolicyConfig(BaseModel):
-    min_avg_confidence_warn: float = 0.65
-    min_avg_confidence_fail: float = 0.50
-    min_accuracy_fail: float | None = None
-    max_accuracy_drop_fail: float | None = 0.05
-    max_ece_warn: float | None = 0.10
+    min_avg_confidence_warn: float = Field(
+        default=0.65,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+    min_avg_confidence_fail: float = Field(
+        default=0.50,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+    min_accuracy_fail: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+    max_accuracy_drop_fail: float | None = Field(
+        default=0.05,
+        allow_inf_nan=False,
+    )
+    max_ece_warn: float | None = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+    )
+
+    @model_validator(mode="after")
+    def validate_confidence_threshold_order(self) -> PerformancePolicyConfig:
+        if self.min_avg_confidence_fail > self.min_avg_confidence_warn:
+            raise ValueError(
+                "min_avg_confidence_fail must be less than or equal to min_avg_confidence_warn."
+            )
+        return self
 
 
 class ReliabilityPolicy(BaseModel):

@@ -68,6 +68,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Built-in policy threshold validation (SYD-096):**
+  Reliability policy loading now rejects invalid numerical thresholds
+  and contradictory warning/failure threshold configurations.
+  - Health thresholds must be finite and between 0 and 100.
+  - Aggregate drift, quality failure, average confidence, minimum
+    accuracy, and calibration error thresholds must be finite and
+    between 0 and 1.
+  - Maximum accuracy-drop thresholds must be finite; existing signed
+    values remain supported.
+  - Minimum health and confidence failure thresholds must not exceed
+    their corresponding warning thresholds.
+  - Maximum aggregate drift and quality warning thresholds must not
+    exceed their corresponding failure thresholds.
+  - Optional performance threshold values of `null` remain supported.
+  - Existing defaults, equal thresholds, numeric string conversion,
+    valid boundary values, PSI validation, and custom rules are preserved.
+  - **Compatibility:** Previously accepted invalid built-in thresholds
+    now raise validation errors during supported policy construction
+    and loading. Existing stored policy configurations may require
+    correction before their next evaluation.
+  - Policy evaluation comparisons, gate decisions for valid policies,
+    and historical snapshots remain unchanged.
+  - Direct assignment validation, unchecked model-copy operations,
+    metric input validation, and custom threshold validation remain
+    outside the scope of this change.
+
 - **PSI threshold configuration validation (SYD-095):**
   The built-in feature PSI warning and failure thresholds must
   now be finite, non-negative numbers, with the warning threshold

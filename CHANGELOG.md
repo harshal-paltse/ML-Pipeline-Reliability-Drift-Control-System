@@ -68,6 +68,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Runtime metric evidence validation (SYD-097):**
+  Built-in reliability checks and enabled custom rules now reject
+  invalid evidence before threshold comparison.
+  - Individual feature PSI values must be finite and non-negative.
+  - Consumed confidence, accuracy, and ECE must be finite and
+    between 0 and 1.
+  - Consumed signed accuracy deltas must be finite and between -1 and 1.
+  - Enabled custom rules reject non-finite runtime metric values.
+  - Invalid evidence produces a structured blocking failure,
+    including when the affected rule would otherwise warn.
+  - Valid gate decisions, optional missing metrics, policy thresholds,
+    and stored report schemas remain unchanged.
+  - Unused metrics, unchecked construction, arbitrary object mutations,
+    and custom threshold configuration are outside this change.
+
 - **Built-in policy threshold validation (SYD-096):**
   Reliability policy loading now rejects invalid numerical thresholds
   and contradictory warning/failure threshold configurations.

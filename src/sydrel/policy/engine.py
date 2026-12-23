@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import operator as _op
 from typing import Callable
 
@@ -86,6 +87,101 @@ def _extract_metric_map(report: HealthReport) -> dict[str, float]:
     return m
 
 
+def _validate_runtime_metrics(
+    report: HealthReport, policy: ReliabilityPolicy
+) -> tuple[list[RuleEvaluation], dict[str, float]]:
+    """Reject invalid evidence before reliability policy comparisons."""
+    invalid: list[RuleEvaluation] = []
+
+    def check(
+        metric: str,
+        value: float | None,
+        *,
+        minimum: float | None = None,
+        maximum: float | None = None,
+    ) -> None:
+        if value is None:
+            return
+
+        if (
+            math.isfinite(value)
+            and (minimum is None or value >= minimum)
+            and (maximum is None or value <= maximum)
+        ):
+            return
+
+        expected = "a finite number"
+
+        if minimum is not None and maximum is not None:
+            expected += f" between {minimum:g} and {maximum:g}"
+        elif minimum is not None:
+            expected += f" greater than or equal to {minimum:g}"
+
+        invalid.append(
+            RuleEvaluation(
+                rule_id=f"input.valid.{metric}",
+                metric=metric,
+                actual_value=False,
+                operator="eq",
+                threshold=True,
+                passed=False,
+                action="fail",
+                message=f"Invalid runtime metric '{metric}': {value!r}; expected {expected}.",
+            )
+        )
+
+    active_custom = {rule.metric for rule in policy.custom_rules if rule.enabled}
+
+    for feature in report.drift.features:
+        check(
+            f"feature.{feature.feature}.psi",
+            feature.psi,
+            minimum=0.0,
+        )
+
+    check(
+        "confidence.avg_confidence",
+        report.performance.confidence_metrics.get("avg_confidence"),
+        minimum=0.0,
+        maximum=1.0,
+    )
+
+    if policy.performance.min_accuracy_fail is not None or "performance.accuracy" in active_custom:
+        check(
+            "performance.accuracy",
+            report.performance.metrics.get("accuracy"),
+            minimum=0.0,
+            maximum=1.0,
+        )
+
+    if policy.performance.max_accuracy_drop_fail is not None or "delta.accuracy" in active_custom:
+        check(
+            "delta.accuracy",
+            report.performance.baseline_deltas.get("accuracy"),
+            minimum=-1.0,
+            maximum=1.0,
+        )
+
+    if policy.performance.max_ece_warn is not None or "calibration.ece" in active_custom:
+        check(
+            "calibration.ece",
+            report.performance.calibration_metrics.get("ece"),
+            minimum=0.0,
+            maximum=1.0,
+        )
+
+    if invalid:
+        return invalid, {}
+
+    flat_metrics = _extract_metric_map(report)
+
+    for metric in sorted(active_custom):
+        if metric in flat_metrics:
+            check(metric, flat_metrics[metric])
+
+    return invalid, flat_metrics
+
+
 class PolicyEngine:
     """Evaluates HealthReport instances against ReliabilityPolicy SLOs."""
 
@@ -97,6 +193,25 @@ class PolicyEngine:
         strict_warnings: bool = False,
     ) -> GateDecision:
         pol = policy or ReliabilityPolicy()
+        invalid, flat_metrics = _validate_runtime_metrics(report, pol)
+
+        if invalid:
+            failures = [evaluation.message for evaluation in invalid]
+
+            return GateDecision(
+                status=GateStatus.FAIL,
+                passed=False,
+                exit_code=1,
+                policy_name=pol.name,
+                health_score=report.health_score,
+                evaluations=invalid,
+                failures=failures,
+                summary=(
+                    f"Gate FAIL: {len(failures)} failure(s), 0 warning(s) "
+                    f"(health={report.health_score:.1f})."
+                ),
+            )
+
         evals: list[RuleEvaluation] = []
 
         def record(
@@ -301,7 +416,6 @@ class PolicyEngine:
             )
 
         # 5. Custom rules
-        flat_metrics = _extract_metric_map(report)
         for rule in pol.custom_rules:
             if not rule.enabled:
                 continue

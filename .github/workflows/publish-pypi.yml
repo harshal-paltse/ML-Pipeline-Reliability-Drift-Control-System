@@ -1,0 +1,315 @@
+name: Publish Sydrel to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish verified artifacts to production PyPI"
+        required: true
+        type: boolean
+        default: false
+      expected_commit:
+        description: "Full approved main commit SHA"
+        required: true
+        type: string
+      expected_version:
+        description: "Approved package version"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: sydrel-publishing
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify distribution
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Verify authorized release commit
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Production release requires main."
+            exit 1
+          fi
+
+          if [[ ! "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected commit must be a full lowercase SHA."
+            exit 1
+          fi
+
+          if [[ "$GITHUB_SHA" != "$EXPECTED_COMMIT" ]]; then
+            echo "Approved commit does not match dispatch commit."
+            exit 1
+          fi
+
+          echo "Approved release commit verified."
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+
+      - name: Verify approved package version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          set -euo pipefail
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          project = tomllib.loads(
+              Path("pyproject.toml").read_text(encoding="utf-8")
+          )["project"]
+
+          assert project["name"] == "sydrel"
+          assert project["version"] == os.environ["EXPECTED_VERSION"], (
+              "Approved version does not match pyproject.toml"
+          )
+
+          print("Approved package version:", project["version"])
+          PY
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip "setuptools>=84.1.0"
+          python -m pip install -e ".[cli,server,safe-models,dev]"
+          python -m pip install build twine
+
+      - name: Verify code
+        run: |
+          ruff check src/ tests/
+          ruff format --check src/ tests/
+
+      - name: Run Python tests
+        env:
+          SYDREL_ENV: test
+          SYDREL_SECRET_KEY: ci-test-secret-key-at-least-32-bytes-long
+          DATABASE_URL: sqlite:///./test_ci.db
+        run: python -m pytest tests/ -q --tb=short
+
+      - name: Audit dependencies
+        run: python -m pip_audit
+
+      - name: Build distributions
+        run: python -m build
+
+      - name: Validate distributions
+        run: python -m twine check --strict dist/*
+
+      - name: Verify distribution identity and documentation
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          python - <<'PY'
+          import os
+          import tarfile
+          import zipfile
+          from email.parser import BytesParser
+          from email.policy import default
+          from pathlib import Path
+
+          version = os.environ["EXPECTED_VERSION"]
+          dist = Path("dist")
+
+          wheel = dist / f"sydrel-{version}-py3-none-any.whl"
+          sdist = dist / f"sydrel-{version}.tar.gz"
+
+          assert set(dist.iterdir()) == {wheel, sdist}
+
+          readme = Path("README.md").read_bytes()
+
+          def normalize(text):
+              return text.replace("\r\n", "\n").rstrip("\n")
+
+          expected_description = normalize(
+              readme.decode("utf-8-sig")
+          )
+
+          logo_url = (
+              "https://raw.githubusercontent.com/harshal-paltse/"
+              "sydrel/main/assets/sydrel-logo-transparent.png"
+          )
+
+          assert expected_description.count(logo_url) == 2
+
+          with zipfile.ZipFile(wheel) as archive:
+              wheel_metadata = archive.read(
+                  f"sydrel-{version}.dist-info/METADATA"
+              )
+
+          with tarfile.open(sdist, "r:gz") as archive:
+              prefix = f"sydrel-{version}"
+
+              info = archive.extractfile(f"{prefix}/PKG-INFO")
+              docs = archive.extractfile(f"{prefix}/README.md")
+
+              assert info is not None
+              assert docs is not None
+              assert docs.read() == readme
+
+              sdist_metadata = info.read()
+
+          for raw in (wheel_metadata, sdist_metadata):
+              metadata = BytesParser(
+                  policy=default
+              ).parsebytes(raw, headersonly=True)
+
+              assert metadata["Name"] == "sydrel"
+              assert metadata["Version"] == version
+              assert "text/markdown" in metadata[
+                  "Description-Content-Type"
+              ]
+
+              decoded = raw.decode("utf-8").replace(
+                  "\r\n", "\n"
+              )
+
+              _, separator, description = decoded.partition("\n\n")
+
+              assert separator
+              assert normalize(description) == expected_description
+
+          print("Both package identities and descriptions verified.")
+          PY
+
+      - name: Verify release version is not already published
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.error import HTTPError
+          from urllib.parse import quote
+          from urllib.request import urlopen
+
+          version = quote(os.environ["EXPECTED_VERSION"], safe="")
+          url = f"https://pypi.org/pypi/sydrel/{version}/json"
+
+          try:
+              with urlopen(url, timeout=30):
+                  raise SystemExit(
+                      "This version already exists on production PyPI."
+                  )
+          except HTTPError as error:
+              if error.code != 404:
+                  raise
+
+          print("Production PyPI version is not currently published.")
+          PY
+
+      - name: Verify clean wheel installation
+        run: |
+          python -m venv /tmp/sydrel-wheel
+          /tmp/sydrel-wheel/bin/python -m pip install "$(realpath dist/*.whl)[cli]"
+          cd /tmp
+          /tmp/sydrel-wheel/bin/python -m pip check
+          /tmp/sydrel-wheel/bin/python -c "from sydrel.sdk import Monitor"
+          /tmp/sydrel-wheel/bin/sydrel version
+          /tmp/sydrel-wheel/bin/sydrel --help
+          /tmp/sydrel-wheel/bin/sydrel init
+          /tmp/sydrel-wheel/bin/sydrel policy-validate sydrel.yaml
+
+      - name: Verify source distribution installation
+        run: |
+          python -m venv /tmp/sydrel-sdist
+          /tmp/sydrel-sdist/bin/python -m pip install dist/*.tar.gz
+          cd /tmp
+          /tmp/sydrel-sdist/bin/python -m pip check
+          /tmp/sydrel-sdist/bin/python -c "from sydrel.sdk import Monitor"
+
+      - name: Generate distribution checksum manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-checksums
+          (cd dist && sha256sum -- *.whl *.tar.gz) \
+            > release-checksums/SHA256SUMS
+          cat release-checksums/SHA256SUMS
+
+      - name: Upload verified distributions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sydrel-pypi-distributions
+          path: dist/
+          if-no-files-found: error
+
+      - name: Upload distribution checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sydrel-pypi-checksums
+          path: release-checksums/SHA256SUMS
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to production PyPI
+    needs: build
+    if: github.ref == 'refs/heads/main' && inputs.publish == true && github.sha == inputs.expected_commit
+    runs-on: ubuntu-latest
+
+    environment:
+      name: pypi
+      url: https://pypi.org/project/sydrel/
+
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download verified distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sydrel-pypi-distributions
+          path: dist/
+
+      - name: Download distribution checksums
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sydrel-pypi-checksums
+          path: release-checksums/
+
+      - name: Reverify publication artifacts
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          set -euo pipefail
+
+          shopt -s nullglob dotglob
+          files=(dist/*)
+
+          test "${#files[@]}" -eq 2
+          test -f "dist/sydrel-${EXPECTED_VERSION}-py3-none-any.whl"
+          test -f "dist/sydrel-${EXPECTED_VERSION}.tar.gz"
+
+          cd dist
+          sha256sum --check --strict ../release-checksums/SHA256SUMS
+
+      - name: Publish using Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          repository-url: https://upload.pypi.org/legacy/
+          packages-dir: dist/

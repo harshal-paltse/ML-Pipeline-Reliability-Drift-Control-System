@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class PolicyRule(BaseModel):
@@ -29,8 +29,24 @@ class HealthPolicyConfig(BaseModel):
 class DriftPolicyConfig(BaseModel):
     max_drift_score_warn: float = 0.20
     max_drift_score_fail: float = 0.50
-    max_feature_psi_warn: float = 0.15
-    max_feature_psi_fail: float = 0.30
+    max_feature_psi_warn: float = Field(
+        default=0.15,
+        ge=0.0,
+        allow_inf_nan=False,
+    )
+    max_feature_psi_fail: float = Field(
+        default=0.30,
+        ge=0.0,
+        allow_inf_nan=False,
+    )
+
+    @model_validator(mode="after")
+    def validate_psi_threshold_order(self) -> DriftPolicyConfig:
+        if self.max_feature_psi_warn > self.max_feature_psi_fail:
+            raise ValueError(
+                "max_feature_psi_warn must be less than or equal to max_feature_psi_fail."
+            )
+        return self
 
 
 class QualityPolicyConfig(BaseModel):

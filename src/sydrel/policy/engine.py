@@ -219,6 +219,17 @@ class PolicyEngine:
             f"Max feature PSI {max_psi:.3f} exceeds {pol.drift.max_feature_psi_fail:.3f}.",
             success_msg="Maximum feature PSI is within the critical limit.",
         )
+        record(
+            "drift.max_psi_warn",
+            "drift.max_psi",
+            max_psi,
+            "lte",
+            pol.drift.max_feature_psi_warn,
+            max_psi <= pol.drift.max_feature_psi_warn,
+            "warn",
+            f"Max feature PSI {max_psi:.3f} exceeds warning {pol.drift.max_feature_psi_warn:.3f}.",
+            success_msg="Maximum feature PSI is within the warning limit.",
+        )
 
         # 4. Confidence & Supervised Performance SLOs (evaluated when metric is present)
         avg_conf = report.performance.confidence_metrics.get("avg_confidence")

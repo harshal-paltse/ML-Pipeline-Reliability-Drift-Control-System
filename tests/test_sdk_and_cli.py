@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 from typer.testing import CliRunner
 
 from sydrel import GateStatus, Monitor, ReliabilityPolicy
@@ -33,7 +34,19 @@ def _write_sample_csvs(tmp_path: Path) -> tuple[Path, Path]:
     return ref_path, cur_path
 
 
-def test_sdk_monitor_from_files_and_check(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("strict", "expected_status", "expected_exit"),
+    [
+        (False, GateStatus.WARN, 0),
+        (True, GateStatus.FAIL, 1),
+    ],
+)
+def test_sdk_monitor_from_files_and_check(
+    tmp_path: Path,
+    strict: bool,
+    expected_status: GateStatus,
+    expected_exit: int,
+):
     ref_path, cur_path = _write_sample_csvs(tmp_path)
     monitor = Monitor.from_files(ref_path, model_name="demo", model_version="v1")
     prof_path = monitor.save_reference(tmp_path / "ref_profile.json")
@@ -46,9 +59,72 @@ def test_sdk_monitor_from_files_and_check(tmp_path: Path):
         y_pred=cur_df["pred"].tolist(),
         y_true=cur_df["target"].tolist(),
         confidences=cur_df["conf"].tolist(),
+        strict_warnings=strict,
     )
-    assert bundle.gate.status == GateStatus.PASS
+
+    # The original sample exceeds the configured PSI warning limit.
+    assert bundle.gate.status == expected_status
+    assert bundle.gate.passed is (expected_exit == 0)
+    assert bundle.gate.exit_code == expected_exit
+    assert bundle.gate.failures == []
+    assert len(bundle.gate.warnings) == 1
+
+    psi_rule = next(
+        rule for rule in bundle.gate.evaluations if rule.rule_id == "drift.max_psi_warn"
+    )
+
+    assert psi_rule.passed is False
+    assert psi_rule.metric == "drift.max_psi"
+    assert psi_rule.action == "warn"
+    assert psi_rule.operator == "lte"
+    assert psi_rule.threshold == 0.15
+    assert psi_rule.actual_value is not None
+    assert 0.15 < psi_rule.actual_value <= 0.30
+    assert psi_rule.actual_value == max(feature.psi for feature in bundle.report.drift.features)
+    assert bundle.gate.warnings == [psi_rule.message]
     assert bundle.report.health_score >= 80.0
+
+
+def test_sdk_monitor_healthy_identical_distributions(tmp_path: Path):
+    """Identical feature distributions must pass the default policy."""
+    ref_path, _ = _write_sample_csvs(tmp_path)
+
+    monitor = Monitor.from_files(
+        ref_path,
+        model_name="healthy-demo",
+        model_version="v1",
+    )
+
+    profile_path = monitor.save_reference(tmp_path / "healthy_profile.json")
+    assert profile_path.exists()
+
+    restored = Monitor.from_files(profile_path)
+    current = pd.read_csv(ref_path)
+
+    bundle = restored.check(
+        current,
+        y_pred=[1] * len(current),
+        y_true=[1] * len(current),
+        confidences=[0.95] * len(current),
+        strict_warnings=True,
+    )
+
+    assert bundle.gate.status == GateStatus.PASS
+    assert bundle.gate.passed is True
+    assert bundle.gate.exit_code == 0
+    assert bundle.gate.failures == []
+    assert bundle.gate.warnings == []
+    assert bundle.report.health_score >= 80.0
+    assert bundle.report.quality.schema_valid is True
+    assert bundle.report.drift.drift_score == 0.0
+
+    psi_rule = next(
+        rule for rule in bundle.gate.evaluations if rule.rule_id == "drift.max_psi_warn"
+    )
+
+    assert psi_rule.passed is True
+    assert psi_rule.actual_value == pytest.approx(0.0)
+    assert psi_rule.threshold == 0.15
 
 
 def test_cli_init_profile_check_and_diagnose(tmp_path: Path):

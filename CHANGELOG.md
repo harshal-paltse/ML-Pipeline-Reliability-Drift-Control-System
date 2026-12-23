@@ -68,6 +68,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **PSI warning threshold enforcement (SYD-093):** The built-in
+  `drift.max_psi_warn` rule now enforces the configured
+  `drift.max_feature_psi_warn` threshold using the maximum feature PSI.
+  - With default thresholds and all other rules passing, PSI above `0.15`
+    and at or below `0.30` produces `WARN` (exit code 0), or `FAIL`
+    (exit code 1) when strict warnings are enabled.
+  - PSI above the configured failure threshold remains a blocking failure.
+    Both warning and failure evaluations may be recorded independently.
+  - Existing custom rules, PSI aggregation, configuration validation,
+    and empty-feature behavior remain unchanged.
+  - **Compatibility:** Evaluation and warning counts may increase, and
+    previously passing strict-mode pipelines may now fail.
+    Historical snapshots are not modified.
+
+
 - **Accuracy-drop evaluation metadata (SYD-092):**
   Corrected the built-in `performance.max_accuracy_drop` rule
   to report `performance.accuracy_drop` as its metric identifier

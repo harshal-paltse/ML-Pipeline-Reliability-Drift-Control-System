@@ -25,6 +25,7 @@
 
 <p align="center">
   <a href="#overview">Overview</a> ·
+  <a href="#start-here-evaluate-sydrel-alpha">Start Here</a> ·
   <a href="#verified-github-reliability-gate-demo">Gate Demo</a> ·
   <a href="#five-minute-quick-start">Quick Start</a> ·
   <a href="#python-sdk">Python SDK</a> ·
@@ -69,6 +70,20 @@ databases, dashboards, and cloud infrastructure.
 > Install from PyPI for evaluation, or from source for development.
 > Production readiness, distributed execution, and
 > enterprise-scale operation have not been fully validated.
+
+---
+
+## Start Here: Evaluate Sydrel Alpha
+
+New to Sydrel? Use a fresh Python environment and synthetic data.
+
+1. [Run the pinned PyPI quick start](https://github.com/harshal-paltse/sydrel/blob/main/QUICK_START.md) to generate your first reliability report.
+2. [Try the trained-model example](https://github.com/harshal-paltse/sydrel/tree/main/examples/customer-churn) or the [independent CI gate demo](https://github.com/harshal-paltse/sydrel-ml-reliability-demo#local-quick-start) to explore healthy and degraded candidates.
+3. [Share Alpha evaluation feedback](https://github.com/harshal-paltse/sydrel/issues/new?template=alpha_feedback.yml) (GitHub sign-in required). Failed setups and confusing instructions are valuable feedback too.
+
+No server, dashboard, Docker or production deployment is required.
+Keep secrets, private data and security vulnerabilities out of public issues;
+see the [security policy](https://github.com/harshal-paltse/sydrel/blob/main/SECURITY.md).
 
 ---
 

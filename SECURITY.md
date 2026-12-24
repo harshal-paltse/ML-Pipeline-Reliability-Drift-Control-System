@@ -106,7 +106,7 @@ Restrict access to uploaded datasets and avoid collecting unnecessary sensitive 
 
 ### 5. Production Remediation Governance
 
-Sydrel v0.2.0 Alpha supports remediation planning, dry-run evaluation, and isolated sandbox execution.
+Sydrel v0.2.x Alpha supports remediation planning, dry-run evaluation, and isolated sandbox execution.
 
 #### Authorization Controls
 

@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/badge/License-MIT-0D7377" alt="MIT License">
   </a>
   <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/Version-0.2.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.2.1-blue" alt="Version">
   <img src="https://img.shields.io/badge/Status-Alpha-orange" alt="Alpha">
   <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/React-20232A?logo=react" alt="React">
@@ -59,12 +59,12 @@ and CI/CD reliability gates into a unified engine.
 Its core functionality operates independently of web servers,
 databases, dashboards, and cloud infrastructure.
 
-> **Release Status — v0.2.0 Alpha**
+> **Release Status — v0.2.1 Alpha**
 >
 > Sydrel is currently undergoing active stabilization.
-> Version 0.2.0 is an Alpha release intended for evaluation.
-> Version 0.2.0 is available on [PyPI](https://pypi.org/project/sydrel/0.2.0/) and as a
-> [GitHub prerelease](https://github.com/harshal-paltse/sydrel/releases/tag/v0.2.0).
+> Sydrel is an Alpha project intended for evaluation.
+> Published Alpha packages are available on [PyPI](https://pypi.org/project/sydrel/).
+> See [GitHub releases](https://github.com/harshal-paltse/sydrel/releases) for version-specific release notes.
 > Install from PyPI for evaluation, or from source for development.
 > Production readiness, distributed execution, and
 > enterprise-scale operation have not been fully validated.
@@ -258,10 +258,10 @@ Windows PowerShell:
 
 ### 3. Install Sydrel from PyPI
 
-Install the verified Alpha release with CLI support:
+Install the currently published Alpha release with CLI support:
 
 ```bash
-python -m pip install "sydrel[cli]==0.2.0"
+python -m pip install "sydrel[cli]"
 ```
 
 Verify the installation:
@@ -270,7 +270,7 @@ Verify the installation:
 sydrel version
 ```
 
-Expected version: `sydrel 0.2.0`.
+The command displays the installed Sydrel version. For reproducible installations, pin an exact published version.
 
 ### 4. Generate Example Data
 
@@ -355,8 +355,8 @@ gate decision and incident diagnosis.
 For evaluation, install the released package from production PyPI:
 
 ```bash
-python -m pip install sydrel==0.2.0
-python -m pip install "sydrel[cli]==0.2.0"
+python -m pip install sydrel
+python -m pip install "sydrel[cli]"
 ```
 
 Use a dedicated virtual environment. The first command installs the standalone SDK; the second includes CLI support.
@@ -496,7 +496,7 @@ python -m pip install -e ".[all,evidently]"
 The optional integration is also available from PyPI:
 
 ```bash
-python -m pip install "sydrel[evidently]==0.2.0"
+python -m pip install "sydrel[evidently]"
 ```
 
 The current Alpha compatibility configuration is:

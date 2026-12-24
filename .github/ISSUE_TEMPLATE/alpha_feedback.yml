@@ -1,0 +1,84 @@
+name: Alpha evaluation feedback
+description: Tell us about your experience trying the published Sydrel Alpha, including unsuccessful attempts.
+title: "[Alpha feedback]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping evaluate Sydrel. This issue is public. Participation is voluntary.
+        Please share only redacted, non-sensitive summaries. Do not include credentials,
+        private data, private repository details, model files, or security vulnerabilities.
+        For security vulnerabilities, use the [security policy](https://github.com/harshal-paltse/sydrel/blob/main/SECURITY.md).
+  - type: input
+    id: environment
+    attributes:
+      label: Evaluation environment
+      description: Sydrel version (or not installed), OS, Python version
+      placeholder: "Example: Sydrel 0.2.1, Linux, Python 3.12"
+    validations:
+      required: true
+  - type: dropdown
+    id: path
+    attributes:
+      label: What did you try?
+      options:
+        - Standalone CLI quick start
+        - Trained-model customer churn example
+        - Independent CI gate demo
+        - My own approved sandbox project
+        - Read documentation only
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Evaluation outcome
+      options:
+        - Completed intended evaluation
+        - Generated first report but did not finish
+        - Installation or setup failed
+        - Reliability check or integration failed unexpectedly
+        - Not run yet
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed results
+      description: Actual gate decisions, exit codes, expected vs observed behavior, or why you could not run. Redacted excerpts only; "not run" is acceptable.
+    validations:
+      required: true
+  - type: input
+    id: time
+    attributes:
+      label: Time to first JSON report
+      description: Actual minutes, or not reached; mention if assistance was required.
+      placeholder: "Example: 12 minutes, no assistance"
+    validations:
+      required: false
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What was useful or confusing?
+      description: Describe what you would change, setup obstacles, and what you would want to use next.
+    validations:
+      required: true
+  - type: dropdown
+    id: repeat
+    attributes:
+      label: Would you try Sydrel again for a future ML reliability check?
+      options:
+        - "Yes"
+        - "Maybe"
+        - "No"
+        - "Not sure"
+    validations:
+      required: false
+  - type: checkboxes
+    id: public_safety
+    attributes:
+      label: Public feedback acknowledgement
+      options:
+        - label: I understand this issue is public and have excluded sensitive information and security vulnerabilities.
+          required: true

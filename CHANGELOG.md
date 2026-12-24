@@ -6,7 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [0.2.0] — Unreleased (Alpha)
+## [0.2.0] — 2026-12-24 (Alpha)
+
+Published on [PyPI](https://pypi.org/project/sydrel/0.2.0/) and as a [GitHub prerelease](https://github.com/harshal-paltse/sydrel/releases/tag/v0.2.0).
+Wheel and source distribution checksums were verified against the CI artifacts.
+Independent installation from production PyPI and standalone SDK and CLI checks passed.
 
 ### Added
 
@@ -452,8 +456,6 @@ Sydrel v0.2.0 is undergoing Alpha-stage stabilization.
 - Distributed execution, high-throughput workloads, and enterprise-scale deployments have not been fully validated.
 
 - Additional end-to-end functional and database persistence validation is required.
-
-- Official PyPI publication remains pending.
 
 See [SECURITY.md](SECURITY.md) for the complete security policy and deployment limitations.
 

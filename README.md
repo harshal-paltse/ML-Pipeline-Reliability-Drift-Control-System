@@ -63,7 +63,9 @@ databases, dashboards, and cloud infrastructure.
 >
 > Sydrel is currently undergoing active stabilization.
 > Version 0.2.0 is an Alpha release intended for evaluation.
-> Follow the source installation instructions below for local development.
+> Version 0.2.0 is available on [PyPI](https://pypi.org/project/sydrel/0.2.0/) and as a
+> [GitHub prerelease](https://github.com/harshal-paltse/sydrel/releases/tag/v0.2.0).
+> Install from PyPI for evaluation, or from source for development.
 > Production readiness, distributed execution, and
 > enterprise-scale operation have not been fully validated.
 
@@ -226,16 +228,14 @@ CLI, CI/CD integration, and optional server.
 ### Prerequisites
 
 - Python 3.11 or newer.
-- Git.
-- Node.js 24 recommended for the optional dashboard.
-- Docker and Docker Compose only for containerized deployment.
+- No Git checkout, server, database, Node.js or Docker is required
+  for this standalone CLI example.
 
-### 1. Clone the Repository
+### 1. Create a Working Directory
 
 ```bash
-git clone https://github.com/harshal-paltse/sydrel.git
-cd sydrel
-git checkout main
+mkdir sydrel-demo
+cd sydrel-demo
 ```
 
 ### 2. Create a Virtual Environment
@@ -256,13 +256,12 @@ Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 ```
 
-### 3. Install Sydrel
+### 3. Install Sydrel from PyPI
 
-Install with CLI support:
+Install the verified Alpha release with CLI support:
 
 ```bash
-python -m pip install --upgrade pip
-python -m pip install -e ".[cli]"
+python -m pip install "sydrel[cli]==0.2.0"
 ```
 
 Verify the installation:
@@ -271,11 +270,7 @@ Verify the installation:
 sydrel version
 ```
 
-Alternatively:
-
-```bash
-python -m sydrel.cli version
-```
+Expected version: `sydrel 0.2.0`.
 
 ### 4. Generate Example Data
 
@@ -357,7 +352,7 @@ gate decision and incident diagnosis.
 
 ## Installation Options
 
-For installation from production PyPI once the release is available:
+For evaluation, install the released package from production PyPI:
 
 ```bash
 python -m pip install sydrel==0.2.0
@@ -368,6 +363,66 @@ Use a dedicated virtual environment. The first command installs the standalone S
 
 TestPyPI is used for release verification, not as a general dependency index.
 
+
+### Install from Source for Contributors
+
+For development and contribution work, use a local Git checkout.
+
+#### Prerequisites
+
+- Python 3.11 or newer.
+- Git.
+- Node.js 24 recommended for the optional dashboard.
+- Docker and Docker Compose only for containerized deployment.
+
+#### 1. Clone the Repository
+
+```bash
+git clone https://github.com/harshal-paltse/sydrel.git
+cd sydrel
+git checkout main
+```
+
+#### 2. Create a Virtual Environment
+
+```bash
+python -m venv .venv
+```
+
+Linux / macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+#### 3. Install Sydrel
+
+Install with CLI support:
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install -e ".[cli]"
+```
+
+Verify the installation:
+
+```bash
+sydrel version
+```
+
+Alternatively:
+
+```bash
+python -m sydrel.cli version
+```
+
+### Optional Dependency Groups (Source Installation)
 
 Sydrel uses optional dependency groups so that developers
 can install only the capabilities they need.
@@ -438,11 +493,10 @@ To install the bundled runtime extras together with Evidently:
 python -m pip install -e ".[all,evidently]"
 ```
 
-After public package publication, the optional integration can be
-installed using:
+The optional integration is also available from PyPI:
 
 ```bash
-python -m pip install "sydrel[evidently]"
+python -m pip install "sydrel[evidently]==0.2.0"
 ```
 
 The current Alpha compatibility configuration is:
@@ -761,7 +815,8 @@ See the complete integration guide:
 Repository workflows:
 
 - [Continuous Integration](https://github.com/harshal-paltse/sydrel/blob/main/.github/workflows/ci.yml)
-- [Package Publishing](https://github.com/harshal-paltse/sydrel/blob/main/.github/workflows/publish.yml)
+- [TestPyPI Publishing](https://github.com/harshal-paltse/sydrel/blob/main/.github/workflows/publish.yml)
+- [Production PyPI Publishing](https://github.com/harshal-paltse/sydrel/blob/main/.github/workflows/publish-pypi.yml)
 - [Reusable Reliability Gate](https://github.com/harshal-paltse/sydrel/tree/main/.github/actions/sydrel-gate)
 
 Successful CI validation does not replace independent
@@ -791,7 +846,7 @@ experimental adapters and future development targets.
 | Deprecated | Legacy backend functionality | Retained selectively for compatibility |
 | Unsupported | Live production remediation | Not supported for Alpha deployments |
 | Unsupported | Arbitrary pickle/joblib uploads | Rejected by the server API |
-| Planned | Public PyPI distribution | Release preparation and publishing validation |
+| Published / Alpha | Public PyPI distribution | Verified wheel and source distributions |
 | Planned | Additional integrations | Driven by developer requirements and adoption |
 
 Implemented features are available for evaluation.
@@ -1391,7 +1446,7 @@ not guaranteed release commitments.
 - [ ] End-to-end functional validation.
 - [ ] Database persistence validation.
 - [x] TestPyPI publication.
-- [ ] Official PyPI Alpha release.
+- [x] Official PyPI Alpha release.
 
 ### Phase 2 — Developer Adoption
 

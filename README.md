@@ -25,6 +25,7 @@
 
 <p align="center">
   <a href="#overview">Overview</a> ·
+  <a href="#verified-github-reliability-gate-demo">Gate Demo</a> ·
   <a href="#five-minute-quick-start">Quick Start</a> ·
   <a href="#python-sdk">Python SDK</a> ·
   <a href="#cli-reference">CLI</a> ·
@@ -68,6 +69,41 @@ databases, dashboards, and cloud infrastructure.
 > Install from PyPI for evaluation, or from source for development.
 > Production readiness, distributed execution, and
 > enterprise-scale operation have not been fully validated.
+
+---
+
+## Verified GitHub Reliability Gate Demo
+
+Try the [independent ML consumer demo](https://github.com/harshal-paltse/sydrel-ml-reliability-demo),
+a separate, founder-maintained repository that installs the official
+Sydrel v0.2.1 Alpha package from PyPI rather than importing this source tree.
+It trains a scikit-learn customer churn model on synthetic data and
+checks candidate evidence against a versioned reliability policy.
+
+In a controlled test on December 24, 2026, a required reliability gate
+failed on a degraded candidate pull request. A healthy manual experiment
+on the **same candidate commit** passed without replacing the failed
+required check or changing the pull request's `BLOCKED` merge state.
+
+| Verified metric | Required degraded candidate | Healthy manual experiment |
+|---|---:|---:|
+| Reliability score | 60/100 | 100/100 |
+| Model accuracy | 50% | 100% |
+| Drifted features | 3 | 0 |
+| Gate decision / CLI exit code | FAIL / 1 | PASS / 0 |
+
+**Public evidence:**
+
+- [Blocked pull request #2](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/pull/2)
+- [Required degraded reliability run](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/actions/runs/51593074921)
+- [Passing manual experiment on the same commit](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/actions/runs/51640600324)
+- [Active main-branch reliability ruleset](https://github.com/harshal-paltse/sydrel-ml-reliability-demo/rules/30425659)
+
+The failed gate recommended batch quarantine; no deployment or remediation
+was executed. Merge enforcement depends on correctly configured required
+GitHub checks and reviewed workflow and policy code. The demo uses a
+founder-maintained integration and synthetic data; it is not evidence of
+third-party adoption, real-world model performance, or production readiness.
 
 ---
 

@@ -350,6 +350,19 @@ gate decision and incident diagnosis.
 
 ---
 
+## Trained-Model Example: Customer Churn
+
+For a complete external integration using a trained scikit-learn
+classifier, see the [customer churn reliability demo](https://github.com/harshal-paltse/sydrel/tree/main/examples/customer-churn).
+It installs the published Sydrel v0.2.1 package, trains a model on
+synthetic data, evaluates independent healthy and corrupted batches,
+and compares SDK and CLI gate decisions and remediation recommendations.
+
+The demo is intended for Alpha-stage evaluation, not as a real-world
+model performance benchmark. No remediation action is executed.
+
+---
+
 ## Installation Options
 
 For evaluation, install the released package from production PyPI:

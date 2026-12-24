@@ -1,0 +1,4 @@
+.venv/
+__pycache__/
+installation-report.json
+demo-output/

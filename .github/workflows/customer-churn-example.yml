@@ -1,0 +1,52 @@
+name: Published Sydrel Customer Churn Example
+
+on:
+  pull_request:
+    paths:
+      - "examples/customer-churn/**"
+      - ".github/workflows/customer-churn-example.yml"
+  push:
+    branches: [main]
+    paths:
+      - "examples/customer-churn/**"
+      - ".github/workflows/customer-churn-example.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  external-example:
+    name: Verify published Sydrel v0.2.1 integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout example
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Install official published package and example dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/sydrel-churn-venv"
+          "$RUNNER_TEMP/sydrel-churn-venv/bin/python" -m pip --isolated install \
+            --index-url https://pypi.org/simple/ --only-binary=:all: \
+            --report "$RUNNER_TEMP/sydrel-churn-install.json" \
+            -r examples/customer-churn/requirements.txt
+          "$RUNNER_TEMP/sydrel-churn-venv/bin/python" -m pip check
+
+      - name: Verify trained-model SDK and CLI integration
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: |
+          "$RUNNER_TEMP/sydrel-churn-venv/bin/python" -I -B \
+            examples/customer-churn/run_demo.py \
+            --installation-report "$RUNNER_TEMP/sydrel-churn-install.json" \
+            --output-dir "$RUNNER_TEMP/sydrel-churn-output"
+          cat "$RUNNER_TEMP/sydrel-churn-output/integration-summary.json"

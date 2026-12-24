@@ -234,7 +234,16 @@ class RemediationExecutor:
             )
 
         cat = primary.category
-        if cat in (RootCauseCategory.SCHEMA_DRIFT, RootCauseCategory.UPSTREAM_DATA_CORRUPTION):
+        integrity_categories = (
+            RootCauseCategory.SCHEMA_DRIFT,
+            RootCauseCategory.UPSTREAM_DATA_CORRUPTION,
+        )
+        mixed_integrity_evidence = cat == RootCauseCategory.COVARIATE_SHIFT and any(
+            hypothesis.category in integrity_categories and bool(hypothesis.evidence)
+            for hypothesis in diagnosis.hypotheses
+        )
+
+        if cat in integrity_categories or mixed_integrity_evidence:
             return RemediationPlan(
                 model_name=diagnosis.model_name,
                 model_version=diagnosis.model_version,
@@ -245,10 +254,20 @@ class RemediationExecutor:
                 fallback_actions=[RemediationActionType.FALLBACK_BASELINE],
                 requires_approval=not is_isolated_sandbox,
                 preconditions=[
-                    "Upstream schema/null anomalies must NOT be fed into retraining.",
+                    (
+                        "Investigate suspected input integrity issues before using "
+                        "affected records for retraining."
+                        if mixed_integrity_evidence
+                        else "Upstream schema/null anomalies must NOT be fed into retraining."
+                    ),
                     "Quarantine sink or fallback route must be writable/reachable.",
                 ],
-                rationale="Prevent corrupted/malformed inputs from polluting model state or retraining datasets.",
+                rationale=(
+                    "Covariate shift is accompanied by possible data integrity issues; "
+                    "quarantine affected records until the evidence is investigated."
+                    if mixed_integrity_evidence
+                    else "Prevent corrupted/malformed inputs from polluting model state or retraining datasets."
+                ),
             )
 
         if cat == RootCauseCategory.CONCEPT_DRIFT:
@@ -281,7 +300,10 @@ class RemediationExecutor:
                     "Input batch schema must be valid (no upstream corruption).",
                     "Candidate retrained model must pass PolicyEngine gate before promotion.",
                 ],
-                rationale="Clean covariate shift detected; candidate retraining requires shadow policy verification before cutover.",
+                rationale=(
+                    "Covariate shift suspected; candidate retraining requires validated "
+                    "inputs and shadow policy verification before cutover."
+                ),
             )
 
         if cat == RootCauseCategory.CALIBRATION_DECAY:

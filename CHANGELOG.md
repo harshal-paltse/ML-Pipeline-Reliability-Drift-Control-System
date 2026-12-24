@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Mixed-signal remediation planning (SYD-105):**
+  When covariate shift is the primary hypothesis and another hypothesis
+  contains schema-drift or upstream data-corruption evidence, the
+  remediation planner recommends quarantining the affected batch rather
+  than retraining on potentially unsuitable data.
+  Unrelated hypotheses and hypotheses without evidence do not change
+  the existing covariate-shift action.
+  Retraining recommendations no longer describe a shift as definitively
+  clean without verification.
+  Diagnosis ranking, reliability-gate decisions, execution environments,
+  approval requirements and executor authorization logic are unchanged.
+
+---
+
 ## [0.2.0] — 2026-12-24 (Alpha)
 
 Published on [PyPI](https://pypi.org/project/sydrel/0.2.0/) and as a [GitHub prerelease](https://github.com/harshal-paltse/sydrel/releases/tag/v0.2.0).

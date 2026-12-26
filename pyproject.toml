@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sydrel"
-version = "0.2.1"
+version = "0.2.2"
 description = "Sydrel: The Reliability Layer for AI — standalone ML drift, data quality, policy gating, incident diagnosis, and verified remediation."
 readme = "README.md"
 license = "MIT"

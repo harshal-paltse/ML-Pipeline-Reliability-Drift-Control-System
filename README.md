@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/badge/License-MIT-0D7377" alt="MIT License">
   </a>
   <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/Version-0.2.1-blue" alt="Version">
+  <img src="https://img.shields.io/pypi/v/sydrel" alt="Version">
   <img src="https://img.shields.io/badge/Status-Alpha-orange" alt="Alpha">
   <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/React-20232A?logo=react" alt="React">
@@ -61,7 +61,7 @@ and CI/CD reliability gates into a unified engine.
 Its core functionality operates independently of web servers,
 databases, dashboards, and cloud infrastructure.
 
-> **Release Status — v0.2.1 Alpha**
+> **Release Status — Alpha**
 >
 > Sydrel is currently undergoing active stabilization.
 > Sydrel is an Alpha project intended for evaluation.
@@ -91,7 +91,7 @@ see the [security policy](https://github.com/harshal-paltse/sydrel/blob/main/SEC
 
 Try the [independent ML consumer demo](https://github.com/harshal-paltse/sydrel-ml-reliability-demo),
 a separate, founder-maintained repository that installs the official
-Sydrel v0.2.1 Alpha package from PyPI rather than importing this source tree.
+Sydrel Alpha package from PyPI rather than importing this source tree.
 It trains a scikit-learn customer churn model on synthetic data and
 checks candidate evidence against a versioned reliability policy.
 

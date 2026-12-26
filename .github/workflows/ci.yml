@@ -142,6 +142,34 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Resolve Sydrel checkout version
+        id: source_version
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import tomllib
+
+          with open("pyproject.toml", "rb") as f:
+              project = tomllib.load(f)["project"]
+
+          if project["name"] != "sydrel":
+              raise SystemExit("Unexpected checkout package name.")
+
+          version = project["version"]
+
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit("Expected an explicit stable package version.")
+
+          if not os.environ.get("GITHUB_OUTPUT"):
+              raise SystemExit("Missing GITHUB_OUTPUT.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"version={version}\n")
+
+          print(f"Resolved checkout version: {version}")
+          PY
+
       - name: Prepare isolated external dataset fixtures (outside repository root)
         run: |
           EXT_DIR="${RUNNER_TEMP}/external-ml-repo"
@@ -175,6 +203,8 @@ jobs:
         id: gate_pass
         uses: ./.github/actions/sydrel-gate
         with:
+          sydrel-version: ${{ steps.source_version.outputs.version }}
+          install-source: action-checkout
           current-file: ${{ runner.temp }}/external-ml-repo/pass_batch.csv
           reference: ${{ runner.temp }}/external-ml-repo/ref.csv
           policy: ${{ runner.temp }}/external-ml-repo/policy.yaml
@@ -196,6 +226,8 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/sydrel-gate
         with:
+          sydrel-version: ${{ steps.source_version.outputs.version }}
+          install-source: action-checkout
           current-file: ${{ runner.temp }}/external-ml-repo/fail_batch.csv
           reference: ${{ runner.temp }}/external-ml-repo/ref.csv
           policy: ${{ runner.temp }}/external-ml-repo/policy.yaml

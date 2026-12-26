@@ -6,6 +6,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Independent critical data-quality enforcement:**
+  Reliability gates now fail when a quality report contains a critical
+  issue, even if the aggregate failure score is below the configured
+  blocking threshold. Existing aggregate scoring, schema validation,
+  health scoring and threshold values remain unchanged.
+
+  The new `quality.fail_on_critical` setting defaults to `true`,
+  including for existing policies that omit it. This intentionally
+  changes the gate outcome for some previously non-blocking batches.
+
+  Set `quality.fail_on_critical` to `false` to explicitly opt out of
+  the independent critical-quality check. Existing schema checks,
+  aggregate thresholds and enabled custom rules remain enforced.
+
+### Added
+
+- **Critical quality issue metric:**
+  Custom rules can evaluate `quality.critical_issue_count`.
+  This metric remains available when the built-in critical check
+  is explicitly disabled.
+
+### Tests
+
+- Added 14 regression cases covering independent critical-quality
+  enforcement, healthy batches, noncritical severities, opt-out,
+  custom metrics and policy serialization.
+- Updated existing policy-default compatibility expectations.
+- Included critical-quality and threshold validation tests in the
+  normal GitHub Actions core test selection.
+
+---
+
 ## [0.2.1] — 2026-12-24 (Alpha)
 
 ### Fixed

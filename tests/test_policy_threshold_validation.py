@@ -37,6 +37,7 @@ DEFAULTS = {
     },
     "quality": {
         "require_valid_schema": True,
+        "fail_on_critical": True,
         "max_failure_score_warn": 0.10,
         "max_failure_score_fail": 0.30,
     },

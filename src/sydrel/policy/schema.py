@@ -85,6 +85,10 @@ class DriftPolicyConfig(BaseModel):
 
 class QualityPolicyConfig(BaseModel):
     require_valid_schema: bool = True
+    fail_on_critical: bool = Field(
+        default=True,
+        description="Block the reliability gate on critical quality issues.",
+    )
     max_failure_score_warn: float = Field(
         default=0.10,
         ge=0.0,

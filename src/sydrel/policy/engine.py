@@ -8,7 +8,7 @@ from typing import Callable
 
 from pydantic import BaseModel, Field
 
-from sydrel.core.types import GateStatus, HealthReport
+from sydrel.core.types import GateStatus, HealthReport, Severity
 from sydrel.policy.schema import ReliabilityPolicy
 
 _OPERATORS: dict[str, Callable[[float, float], bool]] = {
@@ -68,6 +68,9 @@ def _extract_metric_map(report: HealthReport) -> dict[str, float]:
         "drift.score": report.drift.drift_score,
         "drift.max_psi": max((f.psi for f in report.drift.features), default=0.0),
         "quality.failure_score": report.quality.failure_score,
+        "quality.critical_issue_count": float(
+            sum(issue.severity == Severity.CRITICAL for issue in report.quality.issues)
+        ),
         "quality.schema_valid": 1.0 if report.quality.schema_valid else 0.0,
         "performance.importance_score": report.performance.importance_score,
         "performance.labeled_count": float(report.performance.labeled_count),
@@ -264,6 +267,19 @@ class PolicyEngine:
         )
 
         # 2. Schema & Data Quality SLOs
+        if pol.quality.fail_on_critical:
+            critical_count = flat_metrics["quality.critical_issue_count"]
+            record(
+                "quality.no_critical_issues",
+                "quality.critical_issue_count",
+                critical_count,
+                "eq",
+                0.0,
+                critical_count == 0.0,
+                "fail",
+                f"Detected {critical_count:g} critical data quality issue(s).",
+                success_msg="No critical data quality issues detected.",
+            )
         if pol.quality.require_valid_schema:
             record(
                 "quality.schema_valid",
